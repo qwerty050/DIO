@@ -42,6 +42,7 @@ Key implementations:
 - **Recurrence Engine** ([recurrence.ts](file:///Users/aditya/Projects/DIO/dio/src/tools/recurrence.ts)): This is the powerhouse. It manages all recurring tasks (meds, inventory, calendar prep) and executes the **Trial & Rollback logic**. If a Tier 1/2 adjustment is made, it monitors the next 5 confirmations. If adherence drops, it automatically reverts the change.
 - **Google Calendar** ([calendar.ts](file:///Users/aditya/Projects/DIO/dio/src/tools/calendar.ts)): Uses the `googleapis` package for two-way sync without requiring a public webhook.
 - **Reasoning Job** ([reasoning.ts](file:///Users/aditya/Projects/DIO/dio/src/tools/reasoning.ts)): Aggregates SQL data (rates, themes, velocity) to feed the weekly pattern-mining job.
+- **Random Check-Ins** ([checkin.ts](file:///Users/aditya/Projects/DIO/dio/src/tools/checkin.ts)): Manages jittered, proactive check-ins to monitor user state and focus, featuring context gathering and a sleep signal detection hook.
 
 ---
 

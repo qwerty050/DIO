@@ -158,6 +158,7 @@ These components remain highly customized for DIO's executive-function needs:
 - **Pending replies:** DIO-specific wiring into `recurring_tasks`.
 - **Recurrence engine:** Tiered auto-apply/rollback logic is the core novel design.
 - **Reasoning job:** Weekly pattern mining.
+- **Random Check-Ins:** Proactive, randomly-timed check-ins that query the user's state, powered by a jittered scheduling engine and a sleep detection hook.
 
 ### Dashboard Wiring
 The project includes a Vite+React dashboard (`dashboard/`) wired to live data:

@@ -16,6 +16,7 @@
  */
 
 import { run, get, all, transaction, now } from "../db/client.js";
+import { clearStaleSleepFlag } from "./checkin.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -78,6 +79,7 @@ const PROTECTED_DOMAINS = new Set(["medication"]);
  * Called by the cron job every 15 minutes.
  */
 export function checkDueTasks(): DueItem[] {
+  clearStaleSleepFlag();
   const currentTime = now();
   const dueTasks: DueItem[] = [];
 

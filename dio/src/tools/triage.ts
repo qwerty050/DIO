@@ -11,6 +11,7 @@
 
 import { run, get, all, transaction, now } from "../db/client.js";
 import { createRecurringTask } from "./recurrence.js";
+import { detectSleepSignal } from "./checkin.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -140,6 +141,11 @@ export function logActivity(params: {
   modality?: "text" | "voice" | "photo";
   inferred_domain?: string;
 }): { log_id: number } {
+  // Check for sleep/wake signals on every unstructured input
+  if (params.content && (params.modality === "text" || !params.modality)) {
+    detectSleepSignal(params.content);
+  }
+
   const result = run(
     `INSERT INTO activity_log (content, modality, inferred_domain)
      VALUES (@content, @modality, @inferred_domain)`,

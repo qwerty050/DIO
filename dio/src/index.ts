@@ -27,6 +27,7 @@ import * as inventory from "./tools/inventory.js";
 import * as triage from "./tools/triage.js";
 import * as reasoning from "./tools/reasoning.js";
 import * as recurrence from "./tools/recurrence.js";
+import * as checkin from "./tools/checkin.js";
 import * as wellness from "./tools/wellness.js";
 import * as journal from "./tools/journal.js";
 
@@ -378,6 +379,45 @@ export default defineToolPlugin({
       description: "Check for recurring tasks that are currently due. Called by cron job every 15 minutes.",
       parameters: Type.Object({}),
       execute: syncExecutor(recurrence.checkDueTasks),
+    }),
+
+    t({
+      name: "dio_checkin_due_check",
+      description: "Check if the random check-in task is due. Called by cron job every 5 minutes.",
+      parameters: Type.Object({}),
+      execute: syncExecutor(checkin.checkinCronCheck),
+    }),
+
+    t({
+      name: "dio_checkin_record_sent",
+      description: "Record that a random check-in was sent to the user.",
+      parameters: Type.Object({
+        taskId: Type.Number(),
+        message: Type.String(),
+        contextSnapshot: Type.String()
+      }),
+      execute: syncExecutor(checkin.recordCheckinSentTool),
+    }),
+
+    t({
+      name: "dio_checkin_record_reply",
+      description: "Record a reply to a random check-in.",
+      parameters: Type.Object({
+        checkinId: Type.Number(),
+        content: Type.String()
+      }),
+      execute: syncExecutor(checkin.recordCheckinReplyTool),
+    }),
+
+    t({
+      name: "dio_checkin_reschedule",
+      description: "Compute the next due time for a random check-in and update the task.",
+      parameters: Type.Object({
+        taskId: Type.Number(),
+        baseMinutes: Type.Number(),
+        jitterMinutes: Type.Number()
+      }),
+      execute: syncExecutor(checkin.rescheduleCheckinTool),
     }),
 
     t({
