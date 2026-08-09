@@ -28,7 +28,7 @@ npm install -g openclaw-cli
 
 ```bash
 # 1. Clone the DIO repository
-git clone https://github.com/your-username/DIO.git
+git clone https://github.com/qwerty050/DIO
 cd DIO
 
 # 2. Install dependencies for the DIO backend plugin
