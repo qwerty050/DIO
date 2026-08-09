@@ -1,0 +1,3 @@
+-- Placeholder for future migrations.
+-- Migration files are named NNN_description.sql and applied in alphabetical order.
+-- The base schema (schema.sql) is applied automatically as migration 000_schema.sql.

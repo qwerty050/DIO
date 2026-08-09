@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DIO Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="dashboard-header glass-panel">
+        <div class="logo">
+          <h1>DIO</h1>
+          <span class="subtitle">Ducks In Order</span>
+        </div>
+        <div class="time-widget">
+          <span id="current-time">10:42 AM</span>
+          <span id="current-date">Thursday, Aug 12</span>
+        </div>
+      </header>
+
+      <main class="dashboard-grid">
+        <!-- Today's Schedule -->
+        <section class="card glass-panel schedule-section fade-in" style="--delay: 0.1s">
+          <div class="card-header">
+            <h2>Today's Schedule</h2>
+            <div class="badge pulse">3 Due</div>
+          </div>
+          <div class="card-content">
+            <ul id="schedule-list" class="item-list">
+              <!-- Rendered by JS -->
+            </ul>
+          </div>
+        </section>
+
+        <!-- Medication Adherence -->
+        <section class="card glass-panel adherence-section fade-in" style="--delay: 0.2s">
+          <div class="card-header">
+            <h2>Adherence</h2>
+            <span class="status-text success">92% This Week</span>
+          </div>
+          <div class="card-content">
+            <div class="adherence-chart" id="adherence-bars">
+              <!-- Rendered by JS -->
+            </div>
+            <ul id="medication-list" class="item-list compact">
+              <!-- Rendered by JS -->
+            </ul>
+          </div>
+        </section>
+
+        <!-- Goals & Projects -->
+        <section class="card glass-panel projects-section fade-in" style="--delay: 0.3s">
+          <div class="card-header">
+            <h2>Active Focus</h2>
+          </div>
+          <div class="card-content">
+            <ul id="focus-list" class="item-list">
+              <!-- Rendered by JS -->
+            </ul>
+          </div>
+        </section>
+
+        <!-- Pending Replies -->
+        <section class="card glass-panel replies-section fade-in" style="--delay: 0.4s">
+          <div class="card-header">
+            <h2>Pending Replies</h2>
+          </div>
+          <div class="card-content">
+            <ul id="replies-list" class="item-list">
+              <!-- Rendered by JS -->
+            </ul>
+          </div>
+        </section>
+
+        <!-- Reasoning Insights -->
+        <section class="card glass-panel insights-section fade-in span-2" style="--delay: 0.5s">
+          <div class="card-header">
+            <h2>Recent Insights</h2>
+            <span class="badge info">Weekly Review</span>
+          </div>
+          <div class="card-content insights-grid" id="insights-container">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+      </main>
+
+      <div class="background-gradients">
+        <div class="grad-1"></div>
+        <div class="grad-2"></div>
+        <div class="grad-3"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
