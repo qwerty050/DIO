@@ -1,6 +1,6 @@
 {
   "name": "dio-tools",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DIO (Ducks In Order) — executive-function assistant tool plugin for OpenClaw",
   "type": "module",
   "configSchema": {},
@@ -16,10 +16,9 @@
   },
   "dependencies": {
     "@sinclair/typebox": "^0.33.0",
-    "better-sqlite3": "^11.0.0"
+    "@supabase/supabase-js": "^2.49.0"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.0",
     "@types/node": "^22.0.0",
     "tsx": "^4.0.0",
     "typescript": "^5.5.0"

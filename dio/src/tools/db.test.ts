@@ -1,10 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getDb } from "../db/client.js";
+import { supabase } from "../db/client.js";
 
-test("Database initialization test", () => {
-  const db = getDb();
-  assert.ok(db, "Database should initialize successfully");
-  const result = db.prepare("SELECT 1 as val").get() as { val: number };
-  assert.equal(result.val, 1, "Database query should return 1");
+test("Supabase connection test", async () => {
+  // Verify we can reach Supabase by querying the settings table
+  const { data, error } = await supabase
+    .from("settings")
+    .select("key, value")
+    .limit(1);
+
+  assert.ok(!error, `Supabase query should not error: ${error?.message ?? ""}`);
+  assert.ok(Array.isArray(data), "Should return an array");
 });

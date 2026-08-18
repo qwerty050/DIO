@@ -9,7 +9,7 @@
  * 3 weeks (21 days) of confirmation history.
  */
 
-import { all, now } from "../db/client.js";
+import { supabase, now } from "../db/client.js";
 import { applyProposedChange, type RecurringTask } from "./recurrence.js";
 
 // ---------------------------------------------------------------------------
@@ -72,64 +72,57 @@ export interface ReasoningOutput {
 }
 
 // ---------------------------------------------------------------------------
-// Data aggregation — SQL, not raw dumps
+// Data aggregation
 // ---------------------------------------------------------------------------
 
 /**
  * Aggregate confirmation data for all active tasks with sufficient history.
  */
-export function aggregateTaskData(): AggregatedTaskData[] {
-  const cutoff = new Date(Date.now() - MIN_HISTORY_DAYS * 86400000)
-    .toISOString()
-    .replace("T", " ")
-    .slice(0, 19);
+export async function aggregateTaskData(): Promise<AggregatedTaskData[]> {
+  const cutoff = new Date(Date.now() - MIN_HISTORY_DAYS * 86400000).toISOString();
 
-  // Get tasks with enough history
-  const tasks = all<RecurringTask & { first_conf: string; conf_count: number }>(
-    `SELECT rt.*,
-            MIN(c.created_at) as first_conf,
-            COUNT(c.id) as conf_count
-     FROM recurring_tasks rt
-     JOIN confirmations c ON c.recurring_task_id = rt.id
-     WHERE rt.active = 1
-     GROUP BY rt.id
-     HAVING MIN(c.created_at) <= @cutoff`,
-    { cutoff }
-  );
+  // Get all active tasks
+  const { data: tasks, error } = await supabase
+    .from("recurring_tasks")
+    .select("*")
+    .eq("active", true);
 
-  return tasks.map((task) => {
-    // Get confirmation breakdown
-    const stats = all<{ status: string; cnt: number }>(
-      `SELECT status, COUNT(*) as cnt
-       FROM confirmations WHERE recurring_task_id = @task_id
-       GROUP BY status`,
-      { task_id: task.id }
-    );
+  if (error) throw error;
 
+  const results: AggregatedTaskData[] = [];
+
+  for (const task of tasks ?? []) {
+    // Get all confirmations for this task
+    const { data: confirmations } = await supabase
+      .from("confirmations")
+      .select("*")
+      .eq("recurring_task_id", task.id)
+      .order("created_at");
+
+    if (!confirmations || confirmations.length === 0) continue;
+
+    // Check if task has enough history
+    const firstConfDate = confirmations[0].created_at;
+    if (firstConfDate > cutoff) continue; // Not enough history
+
+    // Calculate status breakdown
     const statusCounts: Record<string, number> = {};
     let total = 0;
-    for (const s of stats) {
-      statusCounts[s.status] = s.cnt;
-      total += s.cnt;
+    for (const c of confirmations) {
+      statusCounts[c.status] = (statusCounts[c.status] ?? 0) + 1;
+      total++;
     }
 
-    // Time-of-day breakdown
+    // Time-of-day breakdown (compute hours in JS)
     const byHour: Record<number, { total: number; confirmed: number }> = {};
-    const hourData = all<{ hour: number; status: string; cnt: number }>(
-      `SELECT CAST(strftime('%H', scheduled_for) AS INTEGER) as hour,
-              status, COUNT(*) as cnt
-       FROM confirmations WHERE recurring_task_id = @task_id
-       GROUP BY hour, status`,
-      { task_id: task.id }
-    );
-
-    for (const h of hourData) {
-      if (!byHour[h.hour]) byHour[h.hour] = { total: 0, confirmed: 0 };
-      byHour[h.hour].total += h.cnt;
-      if (h.status === "confirmed") byHour[h.hour].confirmed += h.cnt;
+    for (const c of confirmations) {
+      const hour = new Date(c.scheduled_for).getUTCHours();
+      if (!byHour[hour]) byHour[hour] = { total: 0, confirmed: 0 };
+      byHour[hour].total++;
+      if (c.status === "confirmed") byHour[hour].confirmed++;
     }
 
-    return {
+    results.push({
       task_id: task.id,
       domain: task.domain,
       description: task.description,
@@ -140,114 +133,155 @@ export function aggregateTaskData(): AggregatedTaskData[] {
       ignored_count: statusCounts["ignored"] ?? 0,
       confirmation_rate: total > 0 ? (statusCounts["confirmed"] ?? 0) / total : 0,
       by_hour: byHour,
-      first_confirmation_at: task.first_conf,
-    };
-  });
+      first_confirmation_at: firstConfDate,
+    });
+  }
+
+  return results;
 }
 
 /**
  * Aggregate activity log themes — keyword/domain detection
  * over the past 30 days.
  */
-export function aggregateActivityThemes(): ActivityTheme[] {
-  const since = new Date(Date.now() - 30 * 86400000)
-    .toISOString()
-    .replace("T", " ")
-    .slice(0, 19);
+export async function aggregateActivityThemes(): Promise<ActivityTheme[]> {
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+
+  // Get all activity logs from the last 30 days
+  const { data: logs, error } = await supabase
+    .from("activity_log")
+    .select("content, inferred_domain")
+    .gte("logged_at", since)
+    .order("logged_at", { ascending: false });
+
+  if (error) throw error;
+  if (!logs || logs.length === 0) return [];
 
   // Group by inferred_domain
-  const domains = all<{ inferred_domain: string | null; cnt: number }>(
-    `SELECT inferred_domain, COUNT(*) as cnt
-     FROM activity_log WHERE logged_at >= @since
-     GROUP BY inferred_domain
-     ORDER BY cnt DESC`,
-    { since }
-  );
+  const domainGroups: Record<string, { content: string }[]> = {};
+  for (const log of logs) {
+    const domain = log.inferred_domain ?? "__null__";
+    if (!domainGroups[domain]) domainGroups[domain] = [];
+    domainGroups[domain].push(log);
+  }
 
-  return domains.map((d) => {
-    const entries = all<{ content: string }>(
-      `SELECT content FROM activity_log
-       WHERE logged_at >= @since AND (inferred_domain IS @domain OR (@domain IS NULL AND inferred_domain IS NULL))
-       ORDER BY logged_at DESC LIMIT 20`,
-      { since, domain: d.inferred_domain }
-    );
+  // Simple keyword frequency from recent entries
+  const significantWords = new Set([
+    "skip", "skipped", "missed", "procrastinat", "tired", "stress",
+    "anxious", "happy", "productive", "lazy", "forgot", "overwhelm",
+    "motivated", "stuck", "progress", "blocked", "excited",
+  ]);
 
-    // Simple keyword frequency from recent entries
-    const keywords: Record<string, number> = {};
-    const significantWords = new Set([
-      "skip", "skipped", "missed", "procrastinat", "tired", "stress",
-      "anxious", "happy", "productive", "lazy", "forgot", "overwhelm",
-      "motivated", "stuck", "progress", "blocked", "excited",
-    ]);
+  return Object.entries(domainGroups)
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([domain, entries]) => {
+      const keywords: Record<string, number> = {};
+      const recentEntries = entries.slice(0, 20).map((e) => e.content);
 
-    for (const entry of entries) {
-      const words = entry.content.toLowerCase().split(/\W+/);
-      for (const word of words) {
-        for (const sig of significantWords) {
-          if (word.startsWith(sig)) {
-            keywords[sig] = (keywords[sig] ?? 0) + 1;
+      for (const entry of recentEntries) {
+        const words = entry.toLowerCase().split(/\W+/);
+        for (const word of words) {
+          for (const sig of significantWords) {
+            if (word.startsWith(sig)) {
+              keywords[sig] = (keywords[sig] ?? 0) + 1;
+            }
           }
         }
       }
-    }
 
-    return {
-      domain: d.inferred_domain,
-      keyword_counts: keywords,
-      recent_entries: entries.map((e) => e.content),
-      entry_count: d.cnt,
-    };
-  });
+      return {
+        domain: domain === "__null__" ? null : domain,
+        keyword_counts: keywords,
+        recent_entries: recentEntries,
+        entry_count: entries.length,
+      };
+    });
 }
 
 /**
  * Aggregate goal velocity — how long goals have been in their current status.
  */
-export function aggregateGoalVelocity(): Array<{
-  id: number;
-  topic: string;
-  status: string;
-  days_in_status: number;
-}> {
-  return all(
-    `SELECT id, topic, status,
-            CAST(julianday('now') - julianday(updated_at) AS INTEGER) as days_in_status
-     FROM goals WHERE status NOT IN ('done', 'archived')
-     ORDER BY days_in_status DESC`
-  );
+export async function aggregateGoalVelocity(): Promise<
+  Array<{
+    id: number;
+    topic: string;
+    status: string;
+    days_in_status: number;
+  }>
+> {
+  const { data: goals, error } = await supabase
+    .from("goals")
+    .select("id, topic, status, updated_at")
+    .not("status", "in", '("done","archived")');
+
+  if (error) throw error;
+
+  return (goals ?? [])
+    .map((g) => ({
+      id: g.id,
+      topic: g.topic,
+      status: g.status,
+      days_in_status: Math.floor(
+        (Date.now() - new Date(g.updated_at).getTime()) / 86400000
+      ),
+    }))
+    .sort((a, b) => b.days_in_status - a.days_in_status);
 }
 
 /**
  * Aggregate project velocity — update frequency and staleness.
  */
-export function aggregateProjectVelocity(): Array<{
-  id: number;
-  name: string;
-  status: string;
-  update_count_last_30d: number;
-  days_since_last_update: number;
-}> {
-  const since = new Date(Date.now() - 30 * 86400000)
-    .toISOString()
-    .replace("T", " ")
-    .slice(0, 19);
+export async function aggregateProjectVelocity(): Promise<
+  Array<{
+    id: number;
+    name: string;
+    status: string;
+    update_count_last_30d: number;
+    days_since_last_update: number;
+  }>
+> {
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
 
-  return all(
-    `SELECT p.id, p.name, p.status,
-            COALESCE(
-              (SELECT COUNT(*) FROM project_updates pu
-               WHERE pu.project_id = p.id AND pu.logged_at >= @since), 0
-            ) as update_count_last_30d,
-            COALESCE(
-              CAST(julianday('now') - julianday(
-                (SELECT MAX(logged_at) FROM project_updates pu WHERE pu.project_id = p.id)
-              ) AS INTEGER), 999
-            ) as days_since_last_update
-     FROM projects p
-     WHERE p.status NOT IN ('done', 'archived')
-     ORDER BY days_since_last_update DESC`,
-    { since }
-  );
+  const { data: projects, error } = await supabase
+    .from("projects")
+    .select("id, name, status")
+    .not("status", "in", '("done","archived")');
+
+  if (error) throw error;
+
+  const results = [];
+
+  for (const p of projects ?? []) {
+    // Count updates in last 30 days
+    const { count } = await supabase
+      .from("project_updates")
+      .select("id", { count: "exact", head: true })
+      .eq("project_id", p.id)
+      .gte("logged_at", since);
+
+    // Get most recent update
+    const { data: lastUpdate } = await supabase
+      .from("project_updates")
+      .select("logged_at")
+      .eq("project_id", p.id)
+      .order("logged_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    results.push({
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      update_count_last_30d: count ?? 0,
+      days_since_last_update: lastUpdate
+        ? Math.floor(
+            (Date.now() - new Date(lastUpdate.logged_at).getTime()) / 86400000
+          )
+        : 999,
+    });
+  }
+
+  return results.sort((a, b) => b.days_since_last_update - a.days_since_last_update);
 }
 
 // ---------------------------------------------------------------------------
@@ -258,12 +292,12 @@ export function aggregateProjectVelocity(): Array<{
  * Assemble all aggregated data into a structured input for the reasoning model.
  * This is summarized numbers/themes, NOT raw row dumps.
  */
-export function buildReasoningInput(): ReasoningInput {
+export async function buildReasoningInput(): Promise<ReasoningInput> {
   return {
-    task_summaries: aggregateTaskData(),
-    activity_themes: aggregateActivityThemes(),
-    goal_velocity: aggregateGoalVelocity(),
-    project_velocity: aggregateProjectVelocity(),
+    task_summaries: await aggregateTaskData(),
+    activity_themes: await aggregateActivityThemes(),
+    goal_velocity: await aggregateGoalVelocity(),
+    project_velocity: await aggregateProjectVelocity(),
   };
 }
 
@@ -275,13 +309,15 @@ export function buildReasoningInput(): ReasoningInput {
  * Process the model's reasoning output, routing each insight
  * through the autonomy tier system.
  */
-export function processReasoningOutput(
+export async function processReasoningOutput(
   insights: ReasoningOutput[]
-): Array<{
-  insight: ReasoningOutput;
-  action: string;
-  reason: string;
-}> {
+): Promise<
+  Array<{
+    insight: ReasoningOutput;
+    action: string;
+    reason: string;
+  }>
+> {
   const results: Array<{
     insight: ReasoningOutput;
     action: string;
@@ -290,7 +326,7 @@ export function processReasoningOutput(
 
   for (const insight of insights) {
     if (insight.kind === "task_adjustment" && insight.target_task_id) {
-      const result = applyProposedChange({
+      const result = await applyProposedChange({
         task_id: insight.target_task_id,
         proposed_change: insight.proposed_change ?? "{}",
         confidence: insight.confidence,

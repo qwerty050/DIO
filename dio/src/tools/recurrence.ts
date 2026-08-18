@@ -15,7 +15,7 @@
  * - Two reverts → force Tier 3 for all future proposals on that task
  */
 
-import { run, get, all, transaction, now } from "../db/client.js";
+import { supabase, now } from "../db/client.js";
 import { clearStaleSleepFlag } from "./checkin.js";
 
 // ---------------------------------------------------------------------------
@@ -31,13 +31,13 @@ export interface RecurringTask {
   interval_value: string;
   last_triggered_at: string | null;
   next_trigger_at: string | null;
-  confirmation_required: number;
+  confirmation_required: boolean;
   autonomy_tier: number;
   trial_state: "stable" | "trialing" | "reverted";
   previous_value: string | null;
   trial_started_at: string | null;
   revert_count: number;
-  active: number;
+  active: boolean;
   created_by: "user" | "reasoning_job";
   created_at: string;
   updated_at: string;
@@ -78,25 +78,32 @@ const PROTECTED_DOMAINS = new Set(["medication"]);
  * Query all active recurring tasks that are due for a nudge.
  * Called by the cron job every 15 minutes.
  */
-export function checkDueTasks(): DueItem[] {
-  clearStaleSleepFlag();
+export async function checkDueTasks(): Promise<DueItem[]> {
+  await clearStaleSleepFlag();
   const currentTime = now();
   const dueTasks: DueItem[] = [];
 
   // Get all active tasks
-  const tasks = all<RecurringTask>(
-    `SELECT * FROM recurring_tasks WHERE active = 1 ORDER BY domain, id`
-  );
+  const { data: tasks, error } = await supabase
+    .from("recurring_tasks")
+    .select("*")
+    .eq("active", true)
+    .order("domain")
+    .order("id");
 
-  for (const task of tasks) {
-    if (isDue(task, currentTime)) {
+  if (error) throw error;
+
+  for (const task of tasks ?? []) {
+    if (await isDue(task, currentTime)) {
       // Check for existing pending confirmation
-      const pendingConfirmation = get<Confirmation>(
-        `SELECT * FROM confirmations
-         WHERE recurring_task_id = @task_id AND status = 'pending'
-         ORDER BY scheduled_for DESC LIMIT 1`,
-        { task_id: task.id }
-      );
+      const { data: pendingConfirmation } = await supabase
+        .from("confirmations")
+        .select("*")
+        .eq("recurring_task_id", task.id)
+        .eq("status", "pending")
+        .order("scheduled_for", { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
       dueTasks.push({
         task,
@@ -111,8 +118,8 @@ export function checkDueTasks(): DueItem[] {
 /**
  * Determine if a task is currently due based on its interval type.
  */
-function isDue(task: RecurringTask, currentTime: string): boolean {
-  const nowDate = new Date(currentTime.replace(" ", "T") + "Z");
+async function isDue(task: RecurringTask, currentTime: string): Promise<boolean> {
+  const nowDate = new Date(currentTime);
 
   switch (task.interval_type) {
     case "fixed_time": {
@@ -133,19 +140,24 @@ function isDue(task: RecurringTask, currentTime: string): boolean {
           // within 15 min or wrapping midnight
           // Check if already confirmed for this time today
           const todayDate = nowDate.toISOString().slice(0, 10);
-          const alreadyConfirmed = get(
-            `SELECT 1 FROM confirmations
-             WHERE recurring_task_id = @task_id
-               AND scheduled_for LIKE @today_prefix
-               AND scheduled_for LIKE @time_suffix
-               AND status != 'pending'`,
-            {
-              task_id: task.id,
-              today_prefix: `${todayDate}%`,
-              time_suffix: `%${time}%`,
-            }
-          );
-          if (!alreadyConfirmed) return true;
+          const scheduledTimeStr = `${todayDate}T${time}:00.000Z`;
+          const windowStart = new Date(
+            new Date(scheduledTimeStr).getTime() - 15 * 60 * 1000
+          ).toISOString();
+          const windowEnd = new Date(
+            new Date(scheduledTimeStr).getTime() + 15 * 60 * 1000
+          ).toISOString();
+
+          const { data: alreadyConfirmed } = await supabase
+            .from("confirmations")
+            .select("id")
+            .eq("recurring_task_id", task.id)
+            .gte("scheduled_for", windowStart)
+            .lte("scheduled_for", windowEnd)
+            .neq("status", "pending")
+            .limit(1);
+
+          if (!alreadyConfirmed?.length) return true;
         }
       }
       return false;
@@ -157,9 +169,7 @@ function isDue(task: RecurringTask, currentTime: string): boolean {
 
       if (!task.last_triggered_at) return true; // Never triggered
 
-      const lastTriggered = new Date(
-        task.last_triggered_at.replace(" ", "T") + "Z"
-      );
+      const lastTriggered = new Date(task.last_triggered_at);
       const daysSince =
         (nowDate.getTime() - lastTriggered.getTime()) / 86400000;
       return daysSince >= intervalDays;
@@ -170,12 +180,14 @@ function isDue(task: RecurringTask, currentTime: string): boolean {
       // The recurrence engine just checks if there's no pending confirmation.
       if (!task.last_triggered_at) return true;
 
-      const pending = get(
-        `SELECT 1 FROM confirmations
-         WHERE recurring_task_id = @task_id AND status = 'pending'`,
-        { task_id: task.id }
-      );
-      return !pending;
+      const { data: pending } = await supabase
+        .from("confirmations")
+        .select("id")
+        .eq("recurring_task_id", task.id)
+        .eq("status", "pending")
+        .limit(1);
+
+      return !pending?.length;
     }
 
     default:
@@ -190,77 +202,76 @@ function isDue(task: RecurringTask, currentTime: string): boolean {
 /**
  * Record a confirmation response for a recurring task.
  */
-export function recordConfirmation(params: {
+export async function recordConfirmation(params: {
   recurring_task_id: number;
   scheduled_for: string;
   status: "confirmed" | "declined" | "ignored";
   notes?: string;
-}): { confirmation_id: number } {
-  return transaction(() => {
-    // Update any existing pending confirmation for this task
-    run(
-      `UPDATE confirmations
-       SET status = @status, responded_at = @now, notes = @notes
-       WHERE recurring_task_id = @task_id AND status = 'pending'`,
-      {
-        status: params.status,
-        now: now(),
-        notes: params.notes ?? null,
-        task_id: params.recurring_task_id,
-      }
-    );
+}): Promise<{ confirmation_id: number }> {
+  // Update any existing pending confirmation for this task
+  await supabase
+    .from("confirmations")
+    .update({
+      status: params.status,
+      responded_at: now(),
+      notes: params.notes ?? null,
+    })
+    .eq("recurring_task_id", params.recurring_task_id)
+    .eq("status", "pending");
 
-    // Create a new confirmation record
-    const result = run(
-      `INSERT INTO confirmations (recurring_task_id, scheduled_for, status, responded_at, notes)
-       VALUES (@task_id, @scheduled_for, @status, @responded_at, @notes)`,
-      {
-        task_id: params.recurring_task_id,
-        scheduled_for: params.scheduled_for,
-        status: params.status,
-        responded_at: now(),
-        notes: params.notes ?? null,
-      }
-    );
+  // Create a new confirmation record
+  const { data, error } = await supabase
+    .from("confirmations")
+    .insert({
+      recurring_task_id: params.recurring_task_id,
+      scheduled_for: params.scheduled_for,
+      status: params.status,
+      responded_at: now(),
+      notes: params.notes ?? null,
+    })
+    .select("id")
+    .single();
 
-    // Update the task's last_triggered_at
-    run(
-      `UPDATE recurring_tasks SET last_triggered_at = @now, updated_at = @now
-       WHERE id = @id`,
-      { now: now(), id: params.recurring_task_id }
-    );
+  if (error) throw error;
 
-    // Check trial state if the task is trialing
-    checkTrialState(params.recurring_task_id);
+  // Update the task's last_triggered_at
+  await supabase
+    .from("recurring_tasks")
+    .update({ last_triggered_at: now(), updated_at: now() })
+    .eq("id", params.recurring_task_id);
 
-    return { confirmation_id: Number(result.lastInsertRowid) };
-  });
+  // Check trial state if the task is trialing
+  await checkTrialState(params.recurring_task_id);
+
+  return { confirmation_id: data.id };
 }
 
 /**
  * Create a pending confirmation for a due task (called before sending the nudge).
  */
-export function createPendingConfirmation(params: {
+export async function createPendingConfirmation(params: {
   recurring_task_id: number;
   scheduled_for: string;
-}): { confirmation_id: number } {
-  const result = run(
-    `INSERT INTO confirmations (recurring_task_id, scheduled_for, status)
-     VALUES (@task_id, @scheduled_for, 'pending')`,
-    {
-      task_id: params.recurring_task_id,
+}): Promise<{ confirmation_id: number }> {
+  const { data, error } = await supabase
+    .from("confirmations")
+    .insert({
+      recurring_task_id: params.recurring_task_id,
       scheduled_for: params.scheduled_for,
-    }
-  );
+      status: "pending",
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
 
   // Update last_triggered_at
-  run(
-    `UPDATE recurring_tasks SET last_triggered_at = @now, updated_at = @now
-     WHERE id = @id`,
-    { now: now(), id: params.recurring_task_id }
-  );
+  await supabase
+    .from("recurring_tasks")
+    .update({ last_triggered_at: now(), updated_at: now() })
+    .eq("id", params.recurring_task_id);
 
-  return { confirmation_id: Number(result.lastInsertRowid) };
+  return { confirmation_id: data.id };
 }
 
 // ---------------------------------------------------------------------------
@@ -270,7 +281,7 @@ export function createPendingConfirmation(params: {
 /**
  * Create a new recurring task. Respects domain-specific tier rules.
  */
-export function createRecurringTask(params: {
+export async function createRecurringTask(params: {
   domain: string;
   ref_id?: number;
   description: string;
@@ -279,48 +290,50 @@ export function createRecurringTask(params: {
   confirmation_required?: boolean;
   autonomy_tier?: number;
   created_by?: "user" | "reasoning_job";
-}): { task_id: number } {
+}): Promise<{ task_id: number }> {
   // Force Tier 3 for protected domains
   let tier = params.autonomy_tier ?? 2;
   if (PROTECTED_DOMAINS.has(params.domain)) {
     tier = 3;
   }
 
-  const result = run(
-    `INSERT INTO recurring_tasks (domain, ref_id, description, interval_type, interval_value,
-       confirmation_required, autonomy_tier, created_by)
-     VALUES (@domain, @ref_id, @description, @interval_type, @interval_value,
-       @confirmation_required, @autonomy_tier, @created_by)`,
-    {
+  const { data, error } = await supabase
+    .from("recurring_tasks")
+    .insert({
       domain: params.domain,
       ref_id: params.ref_id ?? null,
       description: params.description,
       interval_type: params.interval_type,
       interval_value: params.interval_value,
-      confirmation_required: params.confirmation_required !== false ? 1 : 0,
+      confirmation_required: params.confirmation_required !== false,
       autonomy_tier: tier,
       created_by: params.created_by ?? "user",
-    }
-  );
+    })
+    .select("id")
+    .single();
 
-  return { task_id: Number(result.lastInsertRowid) };
+  if (error) throw error;
+  return { task_id: data.id };
 }
 
 /**
  * Update a recurring task's interval or settings.
  * Enforces autonomy tier constraints.
  */
-export function updateRecurringTask(params: {
+export async function updateRecurringTask(params: {
   id: number;
   interval_value?: string;
   autonomy_tier?: number;
   active?: boolean;
   description?: string;
-}): { updated: boolean; error?: string } {
-  const existing = get<RecurringTask>(
-    "SELECT * FROM recurring_tasks WHERE id = @id",
-    { id: params.id }
-  );
+}): Promise<{ updated: boolean; error?: string }> {
+  const { data: existing, error: fetchError } = await supabase
+    .from("recurring_tasks")
+    .select("*")
+    .eq("id", params.id)
+    .maybeSingle();
+
+  if (fetchError) throw fetchError;
 
   if (!existing) {
     return { updated: false, error: `Task ${params.id} not found` };
@@ -350,27 +363,18 @@ export function updateRecurringTask(params: {
     };
   }
 
-  const updates: string[] = ["updated_at = @now"];
-  const values: Record<string, unknown> = { id: params.id, now: now() };
+  const updates: Record<string, unknown> = { updated_at: now() };
 
-  if (params.interval_value !== undefined) {
-    updates.push("interval_value = @interval_value");
-    values.interval_value = params.interval_value;
-  }
-  if (params.autonomy_tier !== undefined) {
-    updates.push("autonomy_tier = @autonomy_tier");
-    values.autonomy_tier = params.autonomy_tier;
-  }
-  if (params.active !== undefined) {
-    updates.push("active = @active");
-    values.active = params.active ? 1 : 0;
-  }
-  if (params.description !== undefined) {
-    updates.push("description = @description");
-    values.description = params.description;
-  }
+  if (params.interval_value !== undefined) updates.interval_value = params.interval_value;
+  if (params.autonomy_tier !== undefined) updates.autonomy_tier = params.autonomy_tier;
+  if (params.active !== undefined) updates.active = params.active;
+  if (params.description !== undefined) updates.description = params.description;
 
-  run(`UPDATE recurring_tasks SET ${updates.join(", ")} WHERE id = @id`, values);
+  await supabase
+    .from("recurring_tasks")
+    .update(updates)
+    .eq("id", params.id);
+
   return { updated: true };
 }
 
@@ -382,20 +386,21 @@ export function updateRecurringTask(params: {
  * Apply a proposed change, respecting autonomy tier rules.
  * Returns the action taken.
  */
-export function applyProposedChange(params: {
+export async function applyProposedChange(params: {
   task_id: number;
   proposed_change: string; // JSON string describing what to change
   confidence: number;
   summary: string;
   evidence?: string;
-}): {
+}): Promise<{
   action: "auto_applied" | "notify_applied" | "proposed" | "rejected";
   reason: string;
-} {
-  const task = get<RecurringTask>(
-    "SELECT * FROM recurring_tasks WHERE id = @id",
-    { id: params.task_id }
-  );
+}> {
+  const { data: task } = await supabase
+    .from("recurring_tasks")
+    .select("*")
+    .eq("id", params.task_id)
+    .maybeSingle();
 
   if (!task) {
     return { action: "rejected", reason: "Task not found" };
@@ -403,7 +408,7 @@ export function applyProposedChange(params: {
 
   // ABSOLUTE GUARD: Protected domains are always Tier 3
   if (PROTECTED_DOMAINS.has(task.domain)) {
-    createProposedInsight({
+    await createProposedInsight({
       kind: "task_adjustment",
       target_task_id: params.task_id,
       summary: params.summary,
@@ -420,7 +425,7 @@ export function applyProposedChange(params: {
 
   // Check revert count — forced Tier 3 if reverted too many times
   if (task.revert_count >= MAX_REVERTS_BEFORE_TIER3) {
-    createProposedInsight({
+    await createProposedInsight({
       kind: "task_adjustment",
       target_task_id: params.task_id,
       summary: params.summary,
@@ -438,7 +443,7 @@ export function applyProposedChange(params: {
   // Validate the change is within bounds
   const boundsCheck = validateChangeBounds(task, params.proposed_change);
   if (!boundsCheck.valid) {
-    createProposedInsight({
+    await createProposedInsight({
       kind: "task_adjustment",
       target_task_id: params.task_id,
       summary: params.summary,
@@ -454,8 +459,8 @@ export function applyProposedChange(params: {
   switch (task.autonomy_tier) {
     case 1: {
       // Auto-apply silently
-      applyChangeToTask(task, params.proposed_change);
-      createProposedInsight({
+      await applyChangeToTask(task, params.proposed_change);
+      await createProposedInsight({
         kind: "task_adjustment",
         target_task_id: params.task_id,
         summary: params.summary,
@@ -469,8 +474,8 @@ export function applyProposedChange(params: {
 
     case 2: {
       // Auto-apply, then notify
-      applyChangeToTask(task, params.proposed_change);
-      createProposedInsight({
+      await applyChangeToTask(task, params.proposed_change);
+      await createProposedInsight({
         kind: "task_adjustment",
         target_task_id: params.task_id,
         summary: params.summary,
@@ -488,7 +493,7 @@ export function applyProposedChange(params: {
     case 3:
     default: {
       // Propose and wait
-      createProposedInsight({
+      await createProposedInsight({
         kind: "task_adjustment",
         target_task_id: params.task_id,
         summary: params.summary,
@@ -530,7 +535,7 @@ function validateChangeBounds(
 
     // Check adjustment frequency
     if (task.trial_started_at) {
-      const trialStart = new Date(task.trial_started_at.replace(" ", "T") + "Z");
+      const trialStart = new Date(task.trial_started_at);
       const daysSinceTrial =
         (Date.now() - trialStart.getTime()) / 86400000;
       if (daysSinceTrial < MIN_ADJUSTMENT_INTERVAL_DAYS) {
@@ -559,36 +564,33 @@ function timeShiftMinutes(from: string, to: string): number {
 /**
  * Apply a change to a task, entering trial state.
  */
-function applyChangeToTask(task: RecurringTask, proposedChangeJson: string): void {
+async function applyChangeToTask(task: RecurringTask, proposedChangeJson: string): Promise<void> {
   const change = JSON.parse(proposedChangeJson);
 
-  transaction(() => {
-    // Store previous value for rollback
-    run(
-      `UPDATE recurring_tasks
-       SET previous_value = @prev, trial_state = 'trialing', trial_started_at = @now, updated_at = @now
-       WHERE id = @id`,
-      {
-        prev: task.interval_value,
-        now: now(),
-        id: task.id,
-      }
-    );
+  // Store previous value for rollback
+  await supabase
+    .from("recurring_tasks")
+    .update({
+      previous_value: task.interval_value,
+      trial_state: "trialing",
+      trial_started_at: now(),
+      updated_at: now(),
+    })
+    .eq("id", task.id);
 
-    // Apply the new value
-    if (change.new_time) {
-      run(
-        `UPDATE recurring_tasks SET interval_value = @val, updated_at = @now WHERE id = @id`,
-        { val: change.new_time, now: now(), id: task.id }
-      );
-    }
-    if (change.new_interval) {
-      run(
-        `UPDATE recurring_tasks SET interval_value = @val, updated_at = @now WHERE id = @id`,
-        { val: String(change.new_interval), now: now(), id: task.id }
-      );
-    }
-  });
+  // Apply the new value
+  if (change.new_time) {
+    await supabase
+      .from("recurring_tasks")
+      .update({ interval_value: change.new_time, updated_at: now() })
+      .eq("id", task.id);
+  }
+  if (change.new_interval) {
+    await supabase
+      .from("recurring_tasks")
+      .update({ interval_value: String(change.new_interval), updated_at: now() })
+      .eq("id", task.id);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -599,25 +601,26 @@ function applyChangeToTask(task: RecurringTask, proposedChangeJson: string): voi
  * Check if a trialing task should be reverted based on confirmation performance.
  * Called after each confirmation is recorded.
  */
-function checkTrialState(taskId: number): void {
-  const task = get<RecurringTask>(
-    "SELECT * FROM recurring_tasks WHERE id = @id",
-    { id: taskId }
-  );
+async function checkTrialState(taskId: number): Promise<void> {
+  const { data: task } = await supabase
+    .from("recurring_tasks")
+    .select("*")
+    .eq("id", taskId)
+    .maybeSingle();
 
   if (!task || task.trial_state !== "trialing" || !task.trial_started_at) {
     return;
   }
 
   // Count confirmations since trial started
-  const trialConfirmations = all<Confirmation>(
-    `SELECT * FROM confirmations
-     WHERE recurring_task_id = @task_id AND created_at >= @since
-     ORDER BY created_at`,
-    { task_id: taskId, since: task.trial_started_at }
-  );
+  const { data: trialConfirmations } = await supabase
+    .from("confirmations")
+    .select("*")
+    .eq("recurring_task_id", taskId)
+    .gte("created_at", task.trial_started_at)
+    .order("created_at");
 
-  if (trialConfirmations.length < TRIAL_CONFIRMATION_THRESHOLD) {
+  if (!trialConfirmations || trialConfirmations.length < TRIAL_CONFIRMATION_THRESHOLD) {
     return; // Not enough data yet
   }
 
@@ -627,54 +630,53 @@ function checkTrialState(taskId: number): void {
     trialConfirmations.length;
 
   // Calculate pre-trial rate (up to same number of confirmations before trial)
-  const preTrialConfirmations = all<Confirmation>(
-    `SELECT * FROM confirmations
-     WHERE recurring_task_id = @task_id AND created_at < @before
-     ORDER BY created_at DESC LIMIT @limit`,
-    {
-      task_id: taskId,
-      before: task.trial_started_at,
-      limit: TRIAL_CONFIRMATION_THRESHOLD,
-    }
-  );
+  const { data: preTrialConfirmations } = await supabase
+    .from("confirmations")
+    .select("*")
+    .eq("recurring_task_id", taskId)
+    .lt("created_at", task.trial_started_at)
+    .order("created_at", { ascending: false })
+    .limit(TRIAL_CONFIRMATION_THRESHOLD);
 
   const preTrialRate =
-    preTrialConfirmations.length > 0
+    preTrialConfirmations && preTrialConfirmations.length > 0
       ? preTrialConfirmations.filter((c) => c.status === "confirmed").length /
         preTrialConfirmations.length
       : 0;
 
   if (trialRate <= preTrialRate) {
     // Trial didn't improve things — revert
-    transaction(() => {
-      if (task.previous_value) {
-        run(
-          `UPDATE recurring_tasks
-           SET interval_value = @prev, trial_state = 'reverted',
-               revert_count = revert_count + 1, updated_at = @now
-           WHERE id = @id`,
-          { prev: task.previous_value, now: now(), id: taskId }
-        );
-      }
+    if (task.previous_value) {
+      await supabase
+        .from("recurring_tasks")
+        .update({
+          interval_value: task.previous_value,
+          trial_state: "reverted",
+          revert_count: (task.revert_count ?? 0) + 1,
+          updated_at: now(),
+        })
+        .eq("id", taskId);
+    }
 
-      // Log an observation insight about the revert
-      createProposedInsight({
-        kind: "observation",
-        target_task_id: taskId,
-        summary: `Reverted change to "${task.description}" — trial confirmation rate (${(trialRate * 100).toFixed(0)}%) did not improve over pre-trial rate (${(preTrialRate * 100).toFixed(0)}%)`,
-        confidence: 1.0,
-        status: "auto_applied",
-      });
+    // Log an observation insight about the revert
+    await createProposedInsight({
+      kind: "observation",
+      target_task_id: taskId,
+      summary: `Reverted change to "${task.description}" — trial confirmation rate (${(trialRate * 100).toFixed(0)}%) did not improve over pre-trial rate (${(preTrialRate * 100).toFixed(0)}%)`,
+      confidence: 1.0,
+      status: "auto_applied",
     });
   } else {
     // Trial succeeded — make it permanent
-    run(
-      `UPDATE recurring_tasks
-       SET trial_state = 'stable', previous_value = NULL,
-           trial_started_at = NULL, updated_at = @now
-       WHERE id = @id`,
-      { now: now(), id: taskId }
-    );
+    await supabase
+      .from("recurring_tasks")
+      .update({
+        trial_state: "stable",
+        previous_value: null,
+        trial_started_at: null,
+        updated_at: now(),
+      })
+      .eq("id", taskId);
   }
 }
 
@@ -682,7 +684,7 @@ function checkTrialState(taskId: number): void {
 // Proposed insights CRUD
 // ---------------------------------------------------------------------------
 
-function createProposedInsight(params: {
+async function createProposedInsight(params: {
   kind: "observation" | "task_adjustment" | "new_task";
   target_task_id?: number;
   summary: string;
@@ -690,11 +692,10 @@ function createProposedInsight(params: {
   confidence?: number;
   proposed_change?: string;
   status?: string;
-}): number {
-  const result = run(
-    `INSERT INTO proposed_insights (kind, target_task_id, summary, evidence, confidence, proposed_change, status, applied_at)
-     VALUES (@kind, @target_task_id, @summary, @evidence, @confidence, @proposed_change, @status, @applied_at)`,
-    {
+}): Promise<number> {
+  const { data, error } = await supabase
+    .from("proposed_insights")
+    .insert({
       kind: params.kind,
       target_task_id: params.target_task_id ?? null,
       summary: params.summary,
@@ -702,83 +703,90 @@ function createProposedInsight(params: {
       confidence: params.confidence ?? null,
       proposed_change: params.proposed_change ?? null,
       status: params.status ?? "pending",
-      applied_at:
-        params.status === "auto_applied" ? now() : null,
-    }
-  );
-  return Number(result.lastInsertRowid);
+      applied_at: params.status === "auto_applied" ? now() : null,
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  return data.id;
 }
 
 /**
  * List pending proposed insights for user review.
  */
-export function listPendingInsights(): Array<{
-  id: number;
-  kind: string;
-  summary: string;
-  evidence: string | null;
-  confidence: number | null;
-  proposed_change: string | null;
-  created_at: string;
-}> {
-  return all(
-    `SELECT id, kind, summary, evidence, confidence, proposed_change, created_at
-     FROM proposed_insights WHERE status = 'pending' ORDER BY created_at DESC`
-  );
+export async function listPendingInsights(): Promise<
+  Array<{
+    id: number;
+    kind: string;
+    summary: string;
+    evidence: string | null;
+    confidence: number | null;
+    proposed_change: string | null;
+    created_at: string;
+  }>
+> {
+  const { data, error } = await supabase
+    .from("proposed_insights")
+    .select("id, kind, summary, evidence, confidence, proposed_change, created_at")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+  return data ?? [];
 }
 
 /**
  * Approve a pending insight — apply its proposed change.
  */
-export function approveInsight(params: { id: number }): { applied: boolean } {
-  const insight = get<{
-    id: number;
-    kind: string;
-    target_task_id: number | null;
-    proposed_change: string | null;
-    status: string;
-  }>(
-    "SELECT * FROM proposed_insights WHERE id = @id",
-    { id: params.id }
-  );
+export async function approveInsight(params: { id: number }): Promise<{ applied: boolean }> {
+  const { data: insight } = await supabase
+    .from("proposed_insights")
+    .select("*")
+    .eq("id", params.id)
+    .maybeSingle();
 
   if (!insight || insight.status !== "pending") {
     return { applied: false };
   }
 
-  return transaction(() => {
-    // Apply the change if it's a task adjustment
-    if (
-      insight.kind === "task_adjustment" &&
-      insight.target_task_id &&
-      insight.proposed_change
-    ) {
-      const task = get<RecurringTask>(
-        "SELECT * FROM recurring_tasks WHERE id = @id",
-        { id: insight.target_task_id }
-      );
-      if (task) {
-        applyChangeToTask(task, insight.proposed_change);
-      }
+  // Apply the change if it's a task adjustment
+  if (
+    insight.kind === "task_adjustment" &&
+    insight.target_task_id &&
+    insight.proposed_change
+  ) {
+    const { data: task } = await supabase
+      .from("recurring_tasks")
+      .select("*")
+      .eq("id", insight.target_task_id)
+      .maybeSingle();
+
+    if (task) {
+      await applyChangeToTask(task, insight.proposed_change);
     }
+  }
 
-    // Mark as approved
-    run(
-      `UPDATE proposed_insights SET status = 'approved', applied_at = @now WHERE id = @id`,
-      { now: now(), id: params.id }
-    );
+  // Mark as approved
+  await supabase
+    .from("proposed_insights")
+    .update({ status: "approved", applied_at: now() })
+    .eq("id", params.id);
 
-    return { applied: true };
-  });
+  return { applied: true };
 }
 
 /**
  * Reject a pending insight.
  */
-export function rejectInsight(params: { id: number }): { rejected: boolean } {
-  const result = run(
-    `UPDATE proposed_insights SET status = 'rejected' WHERE id = @id AND status = 'pending'`,
-    { id: params.id }
-  );
-  return { rejected: result.changes > 0 };
+export async function rejectInsight(params: { id: number }): Promise<{ rejected: boolean }> {
+  const { data, error } = await supabase
+    .from("proposed_insights")
+    .update({ status: "rejected" })
+    .eq("id", params.id)
+    .eq("status", "pending")
+    .select("id");
+
+  if (error) throw error;
+  return { rejected: (data?.length ?? 0) > 0 };
 }

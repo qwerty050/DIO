@@ -4,7 +4,7 @@
  * Handles the logic for jittered, proactive check-ins and sleep detection.
  */
 
-import { run, get, all, now } from "../db/client.js";
+import { supabase, now } from "../db/client.js";
 
 // ---------------------------------------------------------------------------
 // Sleep State & Quiet Hours
@@ -12,18 +12,35 @@ import { run, get, all, now } from "../db/client.js";
 
 /**
  * Checks if we are currently in quiet hours.
- * Priority: 1) currently_asleep flag, 2) sleep logs learned pattern (mocked to just use static for now as per prompt), 3) static settings.
+ * Priority: 1) currently_asleep flag, 2) static settings.
  */
-export function isQuietHours(): boolean {
+export async function isQuietHours(): Promise<boolean> {
   // 1. Check override
-  const asleep = get<{ value: string }>("SELECT value FROM settings WHERE key = 'currently_asleep'");
-  if (asleep?.value === 'true') {
+  const { data: asleep } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "currently_asleep")
+    .maybeSingle();
+
+  if (asleep?.value === "true") {
     return true;
   }
 
-  // 3. Static default (ignoring learned window for simplicity since prompt mentions static default)
-  const start = get<{ value: string }>("SELECT value FROM settings WHERE key = 'quiet_hours_start'")?.value || "22:00";
-  const end = get<{ value: string }>("SELECT value FROM settings WHERE key = 'quiet_hours_end'")?.value || "08:00";
+  // 2. Static default
+  const { data: startRow } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "quiet_hours_start")
+    .maybeSingle();
+
+  const { data: endRow } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "quiet_hours_end")
+    .maybeSingle();
+
+  const start = startRow?.value || "22:00";
+  const end = endRow?.value || "08:00";
 
   const currentTime = new Date();
   const currentHourMinute = currentTime.toTimeString().slice(0, 5);
@@ -42,35 +59,53 @@ export function isQuietHours(): boolean {
  * Sets currently_asleep if the user indicates going to bed.
  * Clears it if the user indicates waking up.
  */
-export function detectSleepSignal(messageText: string): void {
+export async function detectSleepSignal(messageText: string): Promise<void> {
   const text = messageText.toLowerCase();
   
-  const sleepRegex = /\\b(going to sleep|going to bed|night night|goodnight|heading to bed|sleep time)\\b/i;
-  const wakeRegex = /\\b(woke up|good morning|i'm up|just woke up)\\b/i;
+  const sleepRegex = /\b(going to sleep|going to bed|night night|goodnight|heading to bed|sleep time)\b/i;
+  const wakeRegex = /\b(woke up|good morning|i'm up|just woke up)\b/i;
 
   if (sleepRegex.test(text)) {
-    run("INSERT OR REPLACE INTO settings (key, value) VALUES ('currently_asleep', 'true')");
-    run("INSERT OR REPLACE INTO settings (key, value) VALUES ('sleep_state_since', @now)", { now: now() });
+    await supabase
+      .from("settings")
+      .upsert({ key: "currently_asleep", value: "true" }, { onConflict: "key" });
+    await supabase
+      .from("settings")
+      .upsert({ key: "sleep_state_since", value: now() }, { onConflict: "key" });
   } else if (wakeRegex.test(text)) {
-    run("INSERT OR REPLACE INTO settings (key, value) VALUES ('currently_asleep', 'false')");
+    await supabase
+      .from("settings")
+      .upsert({ key: "currently_asleep", value: "false" }, { onConflict: "key" });
   }
 }
 
 /**
  * Called at the top of every due-check cycle to clear the sleep flag if it's been > 12 hours.
  */
-export function clearStaleSleepFlag(): void {
-  const asleep = get<{ value: string }>("SELECT value FROM settings WHERE key = 'currently_asleep'");
-  if (asleep?.value !== 'true') return;
+export async function clearStaleSleepFlag(): Promise<void> {
+  const { data: asleep } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "currently_asleep")
+    .maybeSingle();
 
-  const sinceRow = get<{ value: string }>("SELECT value FROM settings WHERE key = 'sleep_state_since'");
+  if (asleep?.value !== "true") return;
+
+  const { data: sinceRow } = await supabase
+    .from("settings")
+    .select("value")
+    .eq("key", "sleep_state_since")
+    .maybeSingle();
+
   if (!sinceRow) return;
 
-  const since = new Date(sinceRow.value + "Z"); // SQLite datetime('now') is UTC
+  const since = new Date(sinceRow.value);
   const diffMs = new Date().getTime() - since.getTime();
   
   if (diffMs > 12 * 60 * 60 * 1000) {
-    run("INSERT OR REPLACE INTO settings (key, value) VALUES ('currently_asleep', 'false')");
+    await supabase
+      .from("settings")
+      .upsert({ key: "currently_asleep", value: "false" }, { onConflict: "key" });
   }
 }
 
@@ -78,53 +113,70 @@ export function clearStaleSleepFlag(): void {
 // Check-In Context & Lifecycle
 // ---------------------------------------------------------------------------
 
-export function getUpcomingContext(): Record<string, any> {
-  // We'll return a snapshot of due tasks, pending goals, etc.
-  // In a real implementation this would query todos and calendar via integrations.
-  // For now, we'll query the DB for recurring tasks due soon and stale goals.
-  
-  const dueRecurring = all(
-    "SELECT id, description, domain FROM recurring_tasks WHERE active = 1 AND next_trigger_at <= datetime('now', '+2 hours') LIMIT 3"
-  );
+export async function getUpcomingContext(): Promise<Record<string, any>> {
+  const twoHoursFromNow = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  const threeDaysAgo = new Date(Date.now() - 3 * 86400000).toISOString();
 
-  const staleGoals = all(
-    "SELECT id, topic FROM goals WHERE status = 'in_progress' AND updated_at <= datetime('now', '-3 days') LIMIT 3"
-  );
+  const { data: dueRecurring } = await supabase
+    .from("recurring_tasks")
+    .select("id, description, domain")
+    .eq("active", true)
+    .lte("next_trigger_at", twoHoursFromNow)
+    .limit(3);
+
+  const { data: staleGoals } = await supabase
+    .from("goals")
+    .select("id, topic")
+    .eq("status", "in_progress")
+    .lte("updated_at", threeDaysAgo)
+    .limit(3);
 
   return {
-    dueRecurring,
-    staleGoals
+    dueRecurring: dueRecurring ?? [],
+    staleGoals: staleGoals ?? [],
   };
 }
 
-export function getLastCheckinReply(): string | null {
-  const checkin = get<{ reply_content: string }>(
-    "SELECT reply_content FROM checkins WHERE status = 'replied' ORDER BY reply_received_at DESC LIMIT 1"
-  );
+export async function getLastCheckinReply(): Promise<string | null> {
+  const { data: checkin } = await supabase
+    .from("checkins")
+    .select("reply_content")
+    .eq("status", "replied")
+    .order("reply_received_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   return checkin?.reply_content || null;
 }
 
-export function recordCheckinSent(taskId: number, message: string, contextSnapshot: string): void {
-  run(
-    `INSERT INTO checkins (recurring_task_id, message_sent, context_snapshot, status)
-     VALUES (@taskId, @message, @contextSnapshot, 'awaiting_reply')`,
-    { taskId, message, contextSnapshot }
-  );
+export async function recordCheckinSent(taskId: number, message: string, contextSnapshot: string): Promise<void> {
+  await supabase.from("checkins").insert({
+    recurring_task_id: taskId,
+    message_sent: message,
+    context_snapshot: contextSnapshot,
+    status: "awaiting_reply",
+  });
 }
 
-export function recordCheckinReply(checkinId: number, content: string): void {
-  run(
-    `UPDATE checkins SET reply_content = @content, reply_received_at = @now, status = 'replied'
-     WHERE id = @checkinId`,
-    { checkinId, content, now: now() }
-  );
+export async function recordCheckinReply(checkinId: number, content: string): Promise<void> {
+  await supabase
+    .from("checkins")
+    .update({
+      reply_content: content,
+      reply_received_at: now(),
+      status: "replied",
+    })
+    .eq("id", checkinId);
 }
 
-export function expireStaleCheckins(): void {
-  run(
-    `UPDATE checkins SET status = 'ignored'
-     WHERE status = 'awaiting_reply' AND sent_at <= datetime('now', '-2 hours')`
-  );
+export async function expireStaleCheckins(): Promise<void> {
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+  await supabase
+    .from("checkins")
+    .update({ status: "ignored" })
+    .eq("status", "awaiting_reply")
+    .lte("sent_at", twoHoursAgo);
 }
 
 export function computeNextDueAt(baseMinutes: number, jitterMinutes: number): string {
@@ -134,7 +186,7 @@ export function computeNextDueAt(baseMinutes: number, jitterMinutes: number): st
   const nextTime = new Date();
   nextTime.setMinutes(nextTime.getMinutes() + totalMinutes);
   
-  return nextTime.toISOString().replace("T", " ").slice(0, 19);
+  return nextTime.toISOString();
 }
 
 // ---------------------------------------------------------------------------
@@ -145,42 +197,47 @@ export function computeNextDueAt(baseMinutes: number, jitterMinutes: number): st
  * Expose a tool that the 5-minute cron calls.
  * This checks for due check-ins and returns them for the LLM to process.
  */
-export function checkinCronCheck(): any {
-  expireStaleCheckins();
-  clearStaleSleepFlag();
+export async function checkinCronCheck(): Promise<any> {
+  await expireStaleCheckins();
+  await clearStaleSleepFlag();
 
-  if (isQuietHours()) {
+  if (await isQuietHours()) {
     return { status: "quiet_hours", checkins: [] };
   }
 
-  const dueCheckins = all(
-    "SELECT * FROM recurring_tasks WHERE domain = 'checkin' AND active = 1 AND (next_due_at IS NULL OR next_due_at <= @now)",
-    { now: now() }
-  );
+  const { data: dueCheckins } = await supabase
+    .from("recurring_tasks")
+    .select("*")
+    .eq("domain", "checkin")
+    .eq("active", true)
+    .or(`next_due_at.is.null,next_due_at.lte.${now()}`);
 
   return {
     status: "ok",
-    due_checkins: dueCheckins,
-    upcoming_context: getUpcomingContext(),
-    last_reply: getLastCheckinReply()
+    due_checkins: dueCheckins ?? [],
+    upcoming_context: await getUpcomingContext(),
+    last_reply: await getLastCheckinReply(),
   };
 }
 
 /**
  * Tool wrappers for the LLM
  */
-export function recordCheckinSentTool(params: { taskId: number, message: string, contextSnapshot: string }): { status: string } {
-  recordCheckinSent(params.taskId, params.message, params.contextSnapshot);
+export async function recordCheckinSentTool(params: { taskId: number; message: string; contextSnapshot: string }): Promise<{ status: string }> {
+  await recordCheckinSent(params.taskId, params.message, params.contextSnapshot);
   return { status: "recorded" };
 }
 
-export function recordCheckinReplyTool(params: { checkinId: number, content: string }): { status: string } {
-  recordCheckinReply(params.checkinId, params.content);
+export async function recordCheckinReplyTool(params: { checkinId: number; content: string }): Promise<{ status: string }> {
+  await recordCheckinReply(params.checkinId, params.content);
   return { status: "recorded" };
 }
 
-export function rescheduleCheckinTool(params: { taskId: number, baseMinutes: number, jitterMinutes: number }): { next_due_at: string } {
+export async function rescheduleCheckinTool(params: { taskId: number; baseMinutes: number; jitterMinutes: number }): Promise<{ next_due_at: string }> {
   const nextTime = computeNextDueAt(params.baseMinutes, params.jitterMinutes);
-  run("UPDATE recurring_tasks SET next_due_at = @nextTime WHERE id = @taskId", { nextTime, taskId: params.taskId });
+  await supabase
+    .from("recurring_tasks")
+    .update({ next_due_at: nextTime })
+    .eq("id", params.taskId);
   return { next_due_at: nextTime };
 }

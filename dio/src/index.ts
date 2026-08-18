@@ -32,12 +32,8 @@ import * as wellness from "./tools/wellness.js";
 import * as journal from "./tools/journal.js";
 
 // ---------------------------------------------------------------------------
-// Helper: wrap sync function as tool executor
+// Helper: wrap async function as tool executor
 // ---------------------------------------------------------------------------
-
-function syncExecutor<T>(fn: (params: any) => T) {
-  return async (params: any) => fn(params);
-}
 
 function asyncExecutor<T>(fn: (params: any) => Promise<T>) {
   return async (params: any) => fn(params);
@@ -66,7 +62,7 @@ export default defineToolPlugin({
         dose: Type.Optional(Type.String({ description: "Dose (e.g., '500mg')" })),
         schedule_time: Type.String({ description: "Scheduled times as HH:MM, comma-separated (e.g., '08:00,20:00')" }),
       }),
-      execute: syncExecutor(medication.addMedication),
+      execute: asyncExecutor(medication.addMedication),
     }),
 
     t({
@@ -75,7 +71,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         active_only: Type.Optional(Type.Boolean({ description: "If false, include inactive medications" })),
       }),
-      execute: syncExecutor(medication.listMedications),
+      execute: asyncExecutor(medication.listMedications),
     }),
 
     t({
@@ -87,7 +83,7 @@ export default defineToolPlugin({
         scheduled_for: Type.String({ description: "When the dose was scheduled (ISO 8601)" }),
         taken_at: Type.Optional(Type.String({ description: "Actual time taken (ISO 8601)" })),
       }),
-      execute: syncExecutor(medication.logMedication),
+      execute: asyncExecutor(medication.logMedication),
     }),
 
     t({
@@ -100,7 +96,7 @@ export default defineToolPlugin({
         schedule_time: Type.Optional(Type.String()),
         active: Type.Optional(Type.Boolean()),
       }),
-      execute: syncExecutor(medication.updateMedication),
+      execute: asyncExecutor(medication.updateMedication),
     }),
 
     t({
@@ -109,7 +105,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         id: Type.Number({ description: "Medication ID" }),
       }),
-      execute: syncExecutor(medication.deactivateMedication),
+      execute: asyncExecutor(medication.deactivateMedication),
     }),
 
     t({
@@ -119,7 +115,7 @@ export default defineToolPlugin({
         medication_id: Type.Optional(Type.Number()),
         days: Type.Optional(Type.Number({ description: "Number of days to look back (default 7)" })),
       }),
-      execute: syncExecutor(medication.getMedHistory),
+      execute: asyncExecutor(medication.getMedHistory),
     }),
 
     // ====================================================================
@@ -136,7 +132,7 @@ export default defineToolPlugin({
         duration_min: Type.Optional(Type.Number()),
         notes: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(wellness.logWorkout),
+      execute: asyncExecutor(wellness.logWorkout),
     }),
 
     t({
@@ -145,7 +141,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         days: Type.Optional(Type.Number()),
       }),
-      execute: syncExecutor(wellness.getWorkoutHistory),
+      execute: asyncExecutor(wellness.getWorkoutHistory),
     }),
 
     t({
@@ -156,7 +152,7 @@ export default defineToolPlugin({
         wake_time: Type.Optional(Type.String()),
         quality: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(wellness.logSleep),
+      execute: asyncExecutor(wellness.logSleep),
     }),
 
     t({
@@ -165,7 +161,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         days: Type.Optional(Type.Number()),
       }),
-      execute: syncExecutor(wellness.getSleepHistory),
+      execute: asyncExecutor(wellness.getSleepHistory),
     }),
 
     // ====================================================================
@@ -181,7 +177,7 @@ export default defineToolPlugin({
         mood: Type.Optional(Type.String()),
         photo_ref: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(journal.writeJournal),
+      execute: asyncExecutor(journal.writeJournal),
     }),
 
     t({
@@ -190,7 +186,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         days: Type.Optional(Type.Number()),
       }),
-      execute: syncExecutor(journal.listJournalEntries),
+      execute: asyncExecutor(journal.listJournalEntries),
     }),
 
     // ====================================================================
@@ -205,7 +201,7 @@ export default defineToolPlugin({
         category: Type.Optional(Type.String({ description: "Category (e.g., 'DSA', 'system-design')" })),
         notes: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(goals.addGoal),
+      execute: asyncExecutor(goals.addGoal),
     }),
 
     t({
@@ -216,7 +212,7 @@ export default defineToolPlugin({
         status: Type.Optional(Type.String()),
         include_archived: Type.Optional(Type.Boolean()),
       }),
-      execute: syncExecutor(goals.listGoals),
+      execute: asyncExecutor(goals.listGoals),
     }),
 
     t({
@@ -228,7 +224,7 @@ export default defineToolPlugin({
         notes: Type.Optional(Type.String()),
         topic: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(goals.updateGoal),
+      execute: asyncExecutor(goals.updateGoal),
     }),
 
     // ====================================================================
@@ -242,7 +238,7 @@ export default defineToolPlugin({
         name: Type.String({ description: "Project name" }),
         description: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(projects.addProject),
+      execute: asyncExecutor(projects.addProject),
     }),
 
     t({
@@ -252,7 +248,7 @@ export default defineToolPlugin({
         status: Type.Optional(Type.String()),
         include_archived: Type.Optional(Type.Boolean()),
       }),
-      execute: syncExecutor(projects.listProjects),
+      execute: asyncExecutor(projects.listProjects),
     }),
 
     t({
@@ -263,7 +259,7 @@ export default defineToolPlugin({
         note: Type.String({ description: "What happened / progress note" }),
         status: Type.Optional(Type.String({ description: "New status: planned, in_progress, blocked, done, archived" })),
       }),
-      execute: syncExecutor(projects.updateProject),
+      execute: asyncExecutor(projects.updateProject),
     }),
 
     t({
@@ -273,7 +269,7 @@ export default defineToolPlugin({
         project_id: Type.Number(),
         limit: Type.Optional(Type.Number()),
       }),
-      execute: syncExecutor(projects.getProjectUpdates),
+      execute: asyncExecutor(projects.getProjectUpdates),
     }),
 
     // ====================================================================
@@ -290,7 +286,7 @@ export default defineToolPlugin({
         interval_days: Type.Optional(Type.Number({ description: "Days between restocks/replacements" })),
         notes: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(inventory.addInventoryItem),
+      execute: asyncExecutor(inventory.addInventoryItem),
     }),
 
     t({
@@ -301,7 +297,7 @@ export default defineToolPlugin({
         active_only: Type.Optional(Type.Boolean()),
         overdue_only: Type.Optional(Type.Boolean()),
       }),
-      execute: syncExecutor(inventory.listInventoryItems),
+      execute: asyncExecutor(inventory.listInventoryItems),
     }),
 
     t({
@@ -316,7 +312,7 @@ export default defineToolPlugin({
         notes: Type.Optional(Type.String()),
         record_action: Type.Optional(Type.Boolean({ description: "Set true to update last_action_at to now" })),
       }),
-      execute: syncExecutor(inventory.updateInventoryItem),
+      execute: asyncExecutor(inventory.updateInventoryItem),
     }),
 
     // ====================================================================
@@ -337,7 +333,7 @@ export default defineToolPlugin({
         message_summary: Type.Optional(Type.String({ description: "Brief summary of the message" })),
         importance: Type.Optional(Type.Union([Type.Literal("normal"), Type.Literal("important")])),
       }),
-      execute: syncExecutor(triage.addPendingReply),
+      execute: asyncExecutor(triage.addPendingReply),
     }),
 
     t({
@@ -347,7 +343,7 @@ export default defineToolPlugin({
         importance: Type.Optional(Type.String()),
         include_resolved: Type.Optional(Type.Boolean()),
       }),
-      execute: syncExecutor(triage.listPendingReplies),
+      execute: asyncExecutor(triage.listPendingReplies),
     }),
 
     t({
@@ -356,7 +352,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         id: Type.Number({ description: "Pending reply ID" }),
       }),
-      execute: syncExecutor(triage.resolvePendingReply),
+      execute: asyncExecutor(triage.resolvePendingReply),
     }),
 
     t({
@@ -367,7 +363,7 @@ export default defineToolPlugin({
         modality: Type.Optional(Type.Union([Type.Literal("text"), Type.Literal("voice"), Type.Literal("photo")])),
         inferred_domain: Type.Optional(Type.String({ description: "Best-guess domain category" })),
       }),
-      execute: syncExecutor(triage.logActivity),
+      execute: asyncExecutor(triage.logActivity),
     }),
 
     // ====================================================================
@@ -378,14 +374,14 @@ export default defineToolPlugin({
       name: "dio_recurrence_check",
       description: "Check for recurring tasks that are currently due. Called by cron job every 15 minutes.",
       parameters: Type.Object({}),
-      execute: syncExecutor(recurrence.checkDueTasks),
+      execute: asyncExecutor(recurrence.checkDueTasks),
     }),
 
     t({
       name: "dio_checkin_due_check",
       description: "Check if the random check-in task is due. Called by cron job every 5 minutes.",
       parameters: Type.Object({}),
-      execute: syncExecutor(checkin.checkinCronCheck),
+      execute: asyncExecutor(checkin.checkinCronCheck),
     }),
 
     t({
@@ -396,7 +392,7 @@ export default defineToolPlugin({
         message: Type.String(),
         contextSnapshot: Type.String()
       }),
-      execute: syncExecutor(checkin.recordCheckinSentTool),
+      execute: asyncExecutor(checkin.recordCheckinSentTool),
     }),
 
     t({
@@ -406,7 +402,7 @@ export default defineToolPlugin({
         checkinId: Type.Number(),
         content: Type.String()
       }),
-      execute: syncExecutor(checkin.recordCheckinReplyTool),
+      execute: asyncExecutor(checkin.recordCheckinReplyTool),
     }),
 
     t({
@@ -417,7 +413,7 @@ export default defineToolPlugin({
         baseMinutes: Type.Number(),
         jitterMinutes: Type.Number()
       }),
-      execute: syncExecutor(checkin.rescheduleCheckinTool),
+      execute: asyncExecutor(checkin.rescheduleCheckinTool),
     }),
 
     t({
@@ -429,7 +425,7 @@ export default defineToolPlugin({
         status: Type.Union([Type.Literal("confirmed"), Type.Literal("declined"), Type.Literal("ignored")]),
         notes: Type.Optional(Type.String()),
       }),
-      execute: syncExecutor(recurrence.recordConfirmation),
+      execute: asyncExecutor(recurrence.recordConfirmation),
     }),
 
     t({
@@ -443,7 +439,7 @@ export default defineToolPlugin({
         interval_value: Type.String({ description: "Time(s) for fixed_time, days for every_n_days, or condition description" }),
         autonomy_tier: Type.Optional(Type.Number({ description: "1=silent, 2=notify, 3=ask first (default 2)" })),
       }),
-      execute: syncExecutor(recurrence.createRecurringTask),
+      execute: asyncExecutor(recurrence.createRecurringTask),
     }),
 
     // ====================================================================
@@ -454,14 +450,14 @@ export default defineToolPlugin({
       name: "dio_reasoning_input",
       description: "Build the aggregated input data for the weekly reasoning job. Returns summarized numbers/themes, not raw data.",
       parameters: Type.Object({}),
-      execute: syncExecutor(reasoning.buildReasoningInput),
+      execute: asyncExecutor(reasoning.buildReasoningInput),
     }),
 
     t({
       name: "dio_reasoning_review",
       description: "List pending proposed insights from the reasoning job for user review.",
       parameters: Type.Object({}),
-      execute: syncExecutor(recurrence.listPendingInsights),
+      execute: asyncExecutor(recurrence.listPendingInsights),
     }),
 
     t({
@@ -470,7 +466,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         id: Type.Number({ description: "Insight ID" }),
       }),
-      execute: syncExecutor(recurrence.approveInsight),
+      execute: asyncExecutor(recurrence.approveInsight),
     }),
 
     t({
@@ -479,7 +475,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         id: Type.Number({ description: "Insight ID" }),
       }),
-      execute: syncExecutor(recurrence.rejectInsight),
+      execute: asyncExecutor(recurrence.rejectInsight),
     }),
   ],
 });

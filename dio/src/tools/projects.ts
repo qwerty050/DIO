@@ -4,7 +4,7 @@
  * Project tracking with update logs. Soft status transitions only.
  */
 
-import { run, get, all, now } from "../db/client.js";
+import { supabase, now } from "../db/client.js";
 
 export interface Project {
   id: number;
@@ -22,90 +22,93 @@ export interface ProjectUpdate {
   logged_at: string;
 }
 
-export function addProject(params: {
+export async function addProject(params: {
   name: string;
   description?: string;
-}): { project_id: number } {
-  const result = run(
-    `INSERT INTO projects (name, description) VALUES (@name, @description)`,
-    {
+}): Promise<{ project_id: number }> {
+  const { data, error } = await supabase
+    .from("projects")
+    .insert({
       name: params.name,
       description: params.description ?? null,
-    }
-  );
-  return { project_id: Number(result.lastInsertRowid) };
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  return { project_id: data.id };
 }
 
-export function listProjects(params?: {
+export async function listProjects(params?: {
   status?: string;
   include_archived?: boolean;
-}): Project[] {
-  const conditions: string[] = [];
-  const values: Record<string, unknown> = {};
+}): Promise<Project[]> {
+  let query = supabase.from("projects").select("*");
 
   if (params?.status) {
-    conditions.push("status = @status");
-    values.status = params.status;
+    query = query.eq("status", params.status);
   }
   if (!params?.include_archived) {
-    conditions.push("status != 'archived'");
+    query = query.neq("status", "archived");
   }
 
-  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  return all<Project>(
-    `SELECT * FROM projects ${where} ORDER BY status, created_at DESC`,
-    values
-  );
+  const { data, error } = await query
+    .order("status")
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+  return data as Project[];
 }
 
-export function updateProject(params: {
+export async function updateProject(params: {
   id: number;
   note: string;
   status?: string;
-}): { update_id: number } {
+}): Promise<{ update_id: number }> {
   // Log the update
-  const result = run(
-    `INSERT INTO project_updates (project_id, note) VALUES (@project_id, @note)`,
-    { project_id: params.id, note: params.note }
-  );
+  const { data, error } = await supabase
+    .from("project_updates")
+    .insert({ project_id: params.id, note: params.note })
+    .select("id")
+    .single();
+
+  if (error) throw error;
 
   // Optionally change project status
   if (params.status) {
-    const updates: Record<string, unknown> = {
-      id: params.id,
-      status: params.status,
-    };
-
-    let sql = "UPDATE projects SET status = @status";
+    const projectUpdates: Record<string, unknown> = { status: params.status };
     if (params.status === "done") {
-      sql += ", completed_at = @completed_at";
-      updates.completed_at = now();
+      projectUpdates.completed_at = now();
     }
-    sql += " WHERE id = @id";
 
-    run(sql, updates);
+    await supabase.from("projects").update(projectUpdates).eq("id", params.id);
   }
 
-  return { update_id: Number(result.lastInsertRowid) };
+  return { update_id: data.id };
 }
 
-export function getProjectUpdates(params: {
+export async function getProjectUpdates(params: {
   project_id: number;
   limit?: number;
-}): ProjectUpdate[] {
-  return all<ProjectUpdate>(
-    `SELECT * FROM project_updates
-     WHERE project_id = @project_id
-     ORDER BY logged_at DESC
-     LIMIT @limit`,
-    { project_id: params.project_id, limit: params.limit ?? 20 }
-  );
+}): Promise<ProjectUpdate[]> {
+  const { data, error } = await supabase
+    .from("project_updates")
+    .select("*")
+    .eq("project_id", params.project_id)
+    .order("logged_at", { ascending: false })
+    .limit(params.limit ?? 20);
+
+  if (error) throw error;
+  return data as ProjectUpdate[];
 }
 
-export function archiveProject(params: { id: number }): { archived: boolean } {
-  const result = run(
-    `UPDATE projects SET status = 'archived' WHERE id = @id`,
-    { id: params.id }
-  );
-  return { archived: result.changes > 0 };
+export async function archiveProject(params: { id: number }): Promise<{ archived: boolean }> {
+  const { data, error } = await supabase
+    .from("projects")
+    .update({ status: "archived" })
+    .eq("id", params.id)
+    .select("id");
+
+  if (error) throw error;
+  return { archived: (data?.length ?? 0) > 0 };
 }

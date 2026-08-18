@@ -4,58 +4,80 @@
  * Logging for exercise, sleep patterns, and mindfulness practices.
  */
 
-import { run, all } from "../db/client.js";
+import { supabase } from "../db/client.js";
 
 // ============================================================================
 // WORKOUT
 // ============================================================================
 
-export function logWorkout(params: {
+export async function logWorkout(params: {
   type?: string;
   duration_min?: number;
   notes?: string;
-}): { log_id: number } {
-  const result = run(
-    `INSERT INTO workout_logs (type, duration_min, notes) VALUES (@type, @duration_min, @notes)`,
-    {
+}): Promise<{ log_id: number }> {
+  const { data, error } = await supabase
+    .from("workout_logs")
+    .insert({
       type: params.type ?? null,
       duration_min: params.duration_min ?? null,
       notes: params.notes ?? null,
-    }
-  );
-  return { log_id: Number(result.lastInsertRowid) };
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  return { log_id: data.id };
 }
 
-export function getWorkoutHistory(params?: { days?: number }): Array<any> {
+export async function getWorkoutHistory(params?: { days?: number }): Promise<Array<any>> {
   const days = params?.days ?? 7;
-  const since = new Date(Date.now() - days * 86400000).toISOString().replace("T", " ").slice(0, 19);
-  return all(`SELECT * FROM workout_logs WHERE logged_at >= @since ORDER BY logged_at DESC`, { since });
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+
+  const { data, error } = await supabase
+    .from("workout_logs")
+    .select("*")
+    .gte("logged_at", since)
+    .order("logged_at", { ascending: false });
+
+  if (error) throw error;
+  return data ?? [];
 }
 
 // ============================================================================
 // SLEEP
 // ============================================================================
 
-export function logSleep(params: {
+export async function logSleep(params: {
   sleep_time?: string;
   wake_time?: string;
   quality?: string;
-}): { log_id: number } {
-  const result = run(
-    `INSERT INTO sleep_logs (sleep_time, wake_time, quality) VALUES (@sleep_time, @wake_time, @quality)`,
-    {
+}): Promise<{ log_id: number }> {
+  const { data, error } = await supabase
+    .from("sleep_logs")
+    .insert({
       sleep_time: params.sleep_time ?? null,
       wake_time: params.wake_time ?? null,
       quality: params.quality ?? null,
-    }
-  );
-  return { log_id: Number(result.lastInsertRowid) };
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  return { log_id: data.id };
 }
 
-export function getSleepHistory(params?: { days?: number }): Array<any> {
+export async function getSleepHistory(params?: { days?: number }): Promise<Array<any>> {
   const days = params?.days ?? 7;
-  const since = new Date(Date.now() - days * 86400000).toISOString().replace("T", " ").slice(0, 19);
-  return all(`SELECT * FROM sleep_logs WHERE logged_at >= @since ORDER BY logged_at DESC`, { since });
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+
+  const { data, error } = await supabase
+    .from("sleep_logs")
+    .select("*")
+    .gte("logged_at", since)
+    .order("logged_at", { ascending: false });
+
+  if (error) throw error;
+  return data ?? [];
 }
 
 // ============================================================================

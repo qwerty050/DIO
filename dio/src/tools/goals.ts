@@ -5,7 +5,7 @@
  * Never DELETE — always transition status.
  */
 
-import { run, all, now } from "../db/client.js";
+import { supabase, now } from "../db/client.js";
 
 export interface Goal {
   id: number;
@@ -17,79 +17,79 @@ export interface Goal {
   updated_at: string;
 }
 
-export function addGoal(params: {
+export async function addGoal(params: {
   category?: string;
   topic: string;
   notes?: string;
-}): { goal_id: number } {
-  const result = run(
-    `INSERT INTO goals (category, topic, notes) VALUES (@category, @topic, @notes)`,
-    {
+}): Promise<{ goal_id: number }> {
+  const { data, error } = await supabase
+    .from("goals")
+    .insert({
       category: params.category ?? null,
       topic: params.topic,
       notes: params.notes ?? null,
-    }
-  );
-  return { goal_id: Number(result.lastInsertRowid) };
+    })
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  return { goal_id: data.id };
 }
 
-export function listGoals(params?: {
+export async function listGoals(params?: {
   category?: string;
   status?: string;
   include_archived?: boolean;
-}): Goal[] {
-  const conditions: string[] = [];
-  const values: Record<string, unknown> = {};
+}): Promise<Goal[]> {
+  let query = supabase.from("goals").select("*");
 
   if (params?.category) {
-    conditions.push("category = @category");
-    values.category = params.category;
+    query = query.eq("category", params.category);
   }
   if (params?.status) {
-    conditions.push("status = @status");
-    values.status = params.status;
+    query = query.eq("status", params.status);
   }
   if (!params?.include_archived) {
-    conditions.push("status != 'archived'");
+    query = query.neq("status", "archived");
   }
 
-  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  return all<Goal>(
-    `SELECT * FROM goals ${where} ORDER BY category, updated_at DESC`,
-    values
-  );
+  const { data, error } = await query
+    .order("category")
+    .order("updated_at", { ascending: false });
+
+  if (error) throw error;
+  return data as Goal[];
 }
 
-export function updateGoal(params: {
+export async function updateGoal(params: {
   id: number;
   status?: string;
   notes?: string;
   topic?: string;
-}): { updated: boolean } {
-  const updates: string[] = ["updated_at = @now"];
-  const values: Record<string, unknown> = { id: params.id, now: now() };
+}): Promise<{ updated: boolean }> {
+  const updates: Record<string, unknown> = { updated_at: now() };
 
   if (params.status) {
-    updates.push("status = @status");
-    values.status = params.status;
+    updates.status = params.status;
   }
   if (params.notes !== undefined) {
-    updates.push("notes = @notes");
-    values.notes = params.notes;
+    updates.notes = params.notes;
   }
   if (params.topic) {
-    updates.push("topic = @topic");
-    values.topic = params.topic;
+    updates.topic = params.topic;
   }
 
-  const result = run(
-    `UPDATE goals SET ${updates.join(", ")} WHERE id = @id`,
-    values
-  );
-  return { updated: result.changes > 0 };
+  const { data, error } = await supabase
+    .from("goals")
+    .update(updates)
+    .eq("id", params.id)
+    .select("id");
+
+  if (error) throw error;
+  return { updated: (data?.length ?? 0) > 0 };
 }
 
-export function archiveGoal(params: { id: number }): { archived: boolean } {
-  const result = updateGoal({ id: params.id, status: "archived" });
+export async function archiveGoal(params: { id: number }): Promise<{ archived: boolean }> {
+  const result = await updateGoal({ id: params.id, status: "archived" });
   return { archived: result.updated };
 }

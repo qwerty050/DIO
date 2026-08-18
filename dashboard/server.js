@@ -1,146 +1,163 @@
 import express from 'express';
 import cors from 'cors';
-import Database from 'better-sqlite3';
+import { createClient } from '@supabase/supabase-js';
+import { config } from 'dotenv';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 
-const execAsync = promisify(exec);
+// Load .env from project root
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+config({ path: join(__dirname, '..', '.env') });
+
+const execAsync = promisify(exec);
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Connect to the DIO database
-const DB_PATH = join(__dirname, '../dio/data/dio.db');
-let db;
-try {
-  db = new Database(DB_PATH, { fileMustExist: true });
-} catch (e) {
-  console.error('Could not connect to database at', DB_PATH);
-  console.error(e);
+// Connect to Supabase
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_SECRET_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error('Missing SUPABASE_URL or SUPABASE_SECRET_KEY environment variables.');
+  process.exit(1);
 }
 
-// Helper function to safely query DB
-function queryAll(sql, params = []) {
-  if (!db) return [];
-  try {
-    return db.prepare(sql).all(...params);
-  } catch (e) {
-    console.error('DB Query Error:', e);
-    return [];
-  }
-}
+const supabase = createClient(supabaseUrl, supabaseKey);
 
 // ---------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------
 
-app.get('/api/medications', (req, res) => {
-  const medications = queryAll(`
-    SELECT id, name, dose, schedule_time, active
-    FROM medications
-    WHERE active = 1
-  `);
+app.get('/api/medications', async (req, res) => {
+  const { data: medications, error } = await supabase
+    .from('medications')
+    .select('id, name, dose, schedule_time, active')
+    .eq('active', true);
+
+  if (error) {
+    console.error('DB Query Error:', error);
+    return res.json([]);
+  }
 
   // Map to format dashboard expects
-  const medsFormatted = medications.map(med => {
-    // Determine status (just a simple mock based on schedule for now, 
-    // ideally we'd join with medication_logs to see if taken today)
-    // We'll fetch today's logs
-    const logs = queryAll(`
-      SELECT status, taken_at
-      FROM medication_logs
-      WHERE medication_id = ? AND date(scheduled_for) = date('now', 'localtime')
-      ORDER BY id DESC LIMIT 1
-    `, [med.id]);
+  const medsFormatted = [];
+  for (const med of medications ?? []) {
+    // Fetch today's logs
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
 
-    const lastLog = logs[0];
+    const { data: logs } = await supabase
+      .from('med_logs')
+      .select('status, taken_at')
+      .eq('medication_id', med.id)
+      .gte('scheduled_for', todayStart.toISOString())
+      .lte('scheduled_for', todayEnd.toISOString())
+      .order('id', { ascending: false })
+      .limit(1);
+
+    const lastLog = logs?.[0];
     let statusText = `Scheduled ${med.schedule_time}`;
     let ok = null; // null = pending, true = taken, false = missed
 
     if (lastLog) {
       if (lastLog.status === 'taken') {
         ok = true;
-        statusText = `Taken ${lastLog.taken_at ? lastLog.taken_at.split('T')[1].slice(0, 5) : 'today'}`;
+        statusText = `Taken ${lastLog.taken_at ? new Date(lastLog.taken_at).toTimeString().slice(0, 5) : 'today'}`;
       } else if (lastLog.status === 'missed') {
         ok = false;
         statusText = 'Missed';
       }
     }
 
-    return {
+    medsFormatted.push({
       id: med.id,
       name: med.name,
       dose: med.dose,
       status: statusText,
       ok
-    };
-  });
+    });
+  }
 
   res.json(medsFormatted);
 });
 
 app.get('/api/adherence', (req, res) => {
-  // Simplified adherence: returning a mock pattern or simple query
-  // Real implementation would group by date for the last 7 days.
+  // Simplified adherence: returning a mock pattern
   const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   const data = days.map(d => ({
     day: d,
-    value: Math.floor(Math.random() * 40) + 60 // Mocking 60-100% adherence for visual
+    value: Math.floor(Math.random() * 40) + 60
   }));
   res.json(data);
 });
 
-app.get('/api/focus', (req, res) => {
-  const goals = queryAll(`SELECT id, topic as title, category, status, 'Goal' as type FROM goals WHERE status != 'archived'`);
-  const projects = queryAll(`SELECT id, name as title, status, 'Project' as type FROM projects WHERE status != 'archived'`);
+app.get('/api/focus', async (req, res) => {
+  const { data: goals } = await supabase
+    .from('goals')
+    .select('id, topic, category, status')
+    .neq('status', 'archived');
 
-  const allFocus = [...goals, ...projects].map(item => ({
-    title: item.title,
-    category: item.type === 'Goal' ? (item.category || 'Goal') : 'Project',
-    status: item.status,
-    meta: ''
-  })).slice(0, 5); // Limit to top 5
+  const { data: projects } = await supabase
+    .from('projects')
+    .select('id, name, status')
+    .neq('status', 'archived');
+
+  const allFocus = [
+    ...(goals ?? []).map(g => ({
+      title: g.topic,
+      category: g.category || 'Goal',
+      status: g.status,
+      meta: ''
+    })),
+    ...(projects ?? []).map(p => ({
+      title: p.name,
+      category: 'Project',
+      status: p.status,
+      meta: ''
+    }))
+  ].slice(0, 5);
 
   res.json(allFocus);
 });
 
-app.get('/api/replies', (req, res) => {
-  const replies = queryAll(`
-    SELECT id, contact_name as name, channel, message_summary as summary, importance, created_at
-    FROM pending_replies
-    WHERE resolved = 0
-    ORDER BY created_at DESC
-  `);
+app.get('/api/replies', async (req, res) => {
+  const { data: replies } = await supabase
+    .from('pending_replies')
+    .select('id, contact_name, channel, message_summary, importance, received_at')
+    .eq('resolved', false)
+    .order('received_at', { ascending: false });
 
-  const formatted = replies.map(r => ({
-    name: r.name,
+  const formatted = (replies ?? []).map(r => ({
+    name: r.contact_name,
     channel: r.channel || 'Unknown',
-    summary: r.summary || 'Needs reply',
-    time: r.created_at, // Could format relative time here
+    summary: r.message_summary || 'Needs reply',
+    time: r.received_at,
     important: r.importance === 'important'
   }));
 
   res.json(formatted);
 });
 
-app.get('/api/insights', (req, res) => {
-  const insights = queryAll(`
-    SELECT title, summary as body, type
-    FROM reasoning_insights
-    WHERE status = 'pending' OR status = 'approved'
-    ORDER BY created_at DESC LIMIT 3
-  `);
+app.get('/api/insights', async (req, res) => {
+  const { data: insights } = await supabase
+    .from('proposed_insights')
+    .select('kind, summary, created_at')
+    .in('status', ['pending', 'approved'])
+    .order('created_at', { ascending: false })
+    .limit(3);
 
-  const formatted = insights.map(i => ({
-    type: i.type === 'observation' ? 'Observation' : 'Task Adjustment',
-    title: i.title,
-    body: i.body,
-    icon: i.type === 'observation' ? '💡' : '⚙️'
+  const formatted = (insights ?? []).map(i => ({
+    type: i.kind === 'observation' ? 'Observation' : 'Task Adjustment',
+    title: i.summary?.slice(0, 60) ?? '',
+    body: i.summary,
+    icon: i.kind === 'observation' ? '💡' : '⚙️'
   }));
 
   res.json(formatted);
@@ -150,17 +167,23 @@ app.get('/api/schedule', async (req, res) => {
   let scheduleItems = [];
 
   // 1. Fetch Local Recurring Tasks (Nudges, Prep)
-  const tasks = queryAll(`
-    SELECT id, domain, description, next_due_at
-    FROM recurring_tasks
-    WHERE active = 1 AND date(next_due_at) = date('now', 'localtime')
-    ORDER BY next_due_at ASC
-  `);
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date();
+  todayEnd.setHours(23, 59, 59, 999);
 
-  tasks.forEach(t => {
+  const { data: tasks } = await supabase
+    .from('recurring_tasks')
+    .select('id, domain, description, next_due_at')
+    .eq('active', true)
+    .gte('next_due_at', todayStart.toISOString())
+    .lte('next_due_at', todayEnd.toISOString())
+    .order('next_due_at');
+
+  (tasks ?? []).forEach(t => {
     scheduleItems.push({
       title: t.description,
-      time: t.next_due_at ? t.next_due_at.split('T')[1].slice(0, 5) : 'All Day',
+      time: t.next_due_at ? new Date(t.next_due_at).toTimeString().slice(0, 5) : 'All Day',
       status: 'upcoming',
       type: 'nudge'
     });
@@ -169,7 +192,7 @@ app.get('/api/schedule', async (req, res) => {
   // 2. Fetch live Google Calendar events via OpenClaw
   try {
     const { stdout } = await execAsync('openclaw call google-calendar:list_events --args "{}"');
-    const jsonMatch = stdout.match(/\\[.*\\]/s);
+    const jsonMatch = stdout.match(/\[.*\]/s);
     if (jsonMatch) {
       const events = JSON.parse(jsonMatch[0]);
       events.forEach(e => {
@@ -188,7 +211,7 @@ app.get('/api/schedule', async (req, res) => {
   // 3. Fetch live Todos via OpenClaw
   try {
     const { stdout } = await execAsync('openclaw call todo:list_tasks --args "{}"');
-    const jsonMatch = stdout.match(/\\[.*\\]/s);
+    const jsonMatch = stdout.match(/\[.*\]/s);
     if (jsonMatch) {
       const todos = JSON.parse(jsonMatch[0]);
       todos.forEach(t => {

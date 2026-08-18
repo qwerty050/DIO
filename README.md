@@ -4,23 +4,21 @@ DIO is an executive-function assistant built on top of OpenClaw. It provides a s
 
 ---
 
-## 1. Fresh Installation Setup Guide (Linux)
-
-If you are setting up DIO on a brand new Linux environment (e.g., Ubuntu/Debian), follow these steps:
+## 1. Fresh Installation Setup Guide
 
 ### Prerequisites
 
-You will need Git, Node.js (v18+), npm, and the OpenClaw CLI.
+You will need Git, Node.js (v22+), npm, and the OpenClaw CLI.
 
 ```bash
-# 1. Update packages and install git
-sudo apt update && sudo apt install -y git
-
-# 2. Install Node.js (using NodeSource for latest v20 as an example)
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# 1. Install Node.js v22+
+# macOS:
+brew install node
+# Linux (using NodeSource):
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 
-# 3. Install the OpenClaw CLI globally
+# 2. Install the OpenClaw CLI globally
 npm install -g openclaw-cli
 ```
 
@@ -31,23 +29,44 @@ npm install -g openclaw-cli
 git clone https://github.com/qwerty050/DIO
 cd DIO
 
-# 2. Install dependencies for the DIO backend plugin
+# 2. Configure environment variables
+cp .env.example .env
+# Edit .env and fill in your Supabase credentials:
+#   SUPABASE_URL=https://your-project.supabase.co
+#   SUPABASE_SECRET_KEY=sb_secret_xxx
+
+# 3. Set up the database
+# Copy the contents of dio/db/supabase_schema.sql and run it in your
+# Supabase SQL Editor (https://supabase.com/dashboard → SQL Editor → New query).
+# This creates all 16 tables, indexes, and seed data.
+
+# 4. Install dependencies for the DIO backend plugin
 cd dio
 npm install
 npm run build
 
-# 3. Install the DIO backend plugin into OpenClaw
+# 5. Install the DIO backend plugin into OpenClaw
 openclaw plugins install ./
 openclaw gateway restart
 
-# 4. Install dependencies for the Dashboard
+# 6. Install dependencies for the Dashboard
 cd ../dashboard
 npm install
 npm run build
-
-# 5. Setup the database
-# SQLite and the tables will be created automatically when the plugin loads in OpenClaw.
 ```
+
+### Database (Supabase)
+
+DIO uses [Supabase](https://supabase.com) (hosted PostgreSQL) as its database. The schema lives at [`dio/db/supabase_schema.sql`](dio/db/supabase_schema.sql).
+
+**Required environment variables** (set in `.env` at the project root):
+
+| Variable | Description |
+|----------|-------------|
+| `SUPABASE_URL` | Your Supabase project URL (e.g. `https://xxx.supabase.co`) |
+| `SUPABASE_SECRET_KEY` | Service role key (starts with `sb_secret_`) |
+
+Both the DIO plugin and the dashboard server read these from the environment. The dashboard additionally loads them from `.env` via `dotenv`.
 
 ### Telegram Integration Setup
 To interact with your DIO agent on the go, you can integrate Telegram:
@@ -160,9 +179,12 @@ These components remain highly customized for DIO's executive-function needs:
 - **Reasoning job:** Weekly pattern mining.
 - **Random Check-Ins:** Proactive, randomly-timed check-ins that query the user's state, powered by a jittered scheduling engine and a sleep detection hook.
 
+### Database
+DIO stores all structured domain state in **Supabase** (PostgreSQL). The schema is defined in [`dio/db/supabase_schema.sql`](dio/db/supabase_schema.sql) and includes 16 tables covering medications, goals, projects, inventory, journal, pending replies, activity logs, recurring tasks, confirmations, insights, settings, and check-ins.
+
 ### Dashboard Wiring
 The project includes a Vite+React dashboard (`dashboard/`) wired to live data:
-1. **Backend API (`dashboard/server.js`)**: Connects directly to `dio/data/dio.db` to serve medications, focus goals, and insights.
+1. **Backend API (`dashboard/server.js`)**: Connects to Supabase to serve medications, focus goals, and insights.
 2. **Live Integration**: The dashboard backend dynamically runs `openclaw call google-calendar:list_events` and `openclaw call todo:list_tasks` to fetch and render your real-time schedule directly into the UI.
 3. **Frontend (`dashboard/src/main.ts`)**: Auto-polls data every 60 seconds.
 
