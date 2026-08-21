@@ -1,194 +1,145 @@
-# DIO (Ducks In Order)
+<div align="center">
 
-DIO is an executive-function assistant built on top of OpenClaw. It provides a specialized dashboard and a set of custom tools designed to help manage medications, projects, recurring routines, and working memory, seamlessly integrating with standard external tools via OpenClaw skills.
+# 🦆 DIO — Ducks In Order
 
----
+**An AI-powered executive-function partner that helps you keep your life together.**
 
-## 1. Fresh Installation Setup Guide
+*Track what matters. Notice when things slip. Get nudged back on track — without being annoyed.*
 
-### Prerequisites
+[![Built on OpenClaw](https://img.shields.io/badge/built%20on-OpenClaw-blue?style=flat-square)](#architecture)
+[![Node.js](https://img.shields.io/badge/node-v22+-339933?style=flat-square&logo=node.js&logoColor=white)](#)
+[![Supabase](https://img.shields.io/badge/database-Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](#)
+[![Telegram](https://img.shields.io/badge/chat-Telegram-26A5E4?style=flat-square&logo=telegram&logoColor=white)](#talk-to-dio)
 
-You will need Git, Node.js (v22+), npm, and the OpenClaw CLI.
-
-```bash
-# 1. Install Node.js v22+
-# macOS:
-brew install node
-# Linux (using NodeSource):
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs
-
-# 2. Install the OpenClaw CLI globally
-npm install -g openclaw-cli
-```
-
-### Cloning and Setup
-
-```bash
-# 1. Clone the DIO repository
-git clone https://github.com/qwerty050/DIO
-cd DIO
-
-# 2. Configure environment variables
-cp .env.example .env
-# Edit .env and fill in your Supabase credentials:
-#   SUPABASE_URL=https://your-project.supabase.co
-#   SUPABASE_SECRET_KEY=sb_secret_xxx
-
-# 3. Set up the database
-# Copy the contents of dio/db/supabase_schema.sql and run it in your
-# Supabase SQL Editor (https://supabase.com/dashboard → SQL Editor → New query).
-# This creates all 16 tables, indexes, and seed data.
-
-# 4. Install dependencies for the DIO backend plugin
-cd dio
-npm install
-npm run build
-
-# 5. Install the DIO backend plugin into OpenClaw
-openclaw plugins install ./
-openclaw gateway restart
-
-# 6. Install dependencies for the Dashboard
-cd ../dashboard
-npm install
-npm run build
-```
-
-### Database (Supabase)
-
-DIO uses [Supabase](https://supabase.com) (hosted PostgreSQL) as its database. The schema lives at [`dio/db/supabase_schema.sql`](dio/db/supabase_schema.sql).
-
-**Required environment variables** (set in `.env` at the project root):
-
-| Variable | Description |
-|----------|-------------|
-| `SUPABASE_URL` | Your Supabase project URL (e.g. `https://xxx.supabase.co`) |
-| `SUPABASE_SECRET_KEY` | Service role key (starts with `sb_secret_`) |
-
-Both the DIO plugin and the dashboard server read these from the environment. The dashboard additionally loads them from `.env` via `dotenv`.
-
-### Telegram Integration Setup
-To interact with your DIO agent on the go, you can integrate Telegram:
-
-1. Create a new bot on Telegram by messaging **@BotFather** and using the `/newbot` command.
-2. Copy the API Token provided by BotFather.
-3. Configure the secret in OpenClaw:
-   ```bash
-   openclaw secret set TELEGRAM_BOT_TOKEN <your-bot-token>
-   ```
-4. Link the integration:
-   ```bash
-   openclaw integrations add telegram
-   ```
-5. Message your bot on Telegram to begin interacting with DIO!
+</div>
 
 ---
 
-## 2. Migration & Dependencies
+DIO is not a generic chatbot or another productivity app. It's a persistent, opinionated AI companion designed specifically for people who struggle with executive function — keeping track of medications, staying on top of routines, remembering to reply to messages, and following through on goals.
 
-DIO offloads standard capabilities to existing OpenClaw skills. You need to install these skills before running the agent.
+It knows your habits, remembers what you told it last week, and will call you out (gently) when you're avoiding something. Think of it as a brutally competent friend who has unfortunately become responsible for keeping your life together.
 
-### Step 2.1: Install the OpenClaw Skills
-Install the local DIO skills and the external OpenClaw skills that replace the older custom DIO implementations:
+> *"i am on your side. unfortunately, i have receipts."*  
+> — DIO
 
-```bash
-# Local DIO skills (from the workspace)
-openclaw skills install ./workspace/skills
+---
 
-# Google Workspace (Calendar, Gmail, Drive)
-openclaw skills install google-workspace
+## What Can DIO Do?
 
-# Todo management
-openclaw skills install todo
+### 💊 Medication Management
+Your medication schedule is sacred. DIO tracks doses, sends reminders, and logs adherence — but will **never** silently change a dose, schedule, or reminder. Every medication change requires your explicit approval, no exceptions. This is the highest-safety feature in the system, with a triple-guard lock to prevent accidental modifications.
 
-# Diet and nutrition tracking
-openclaw skills install diet-tracker
+### 📅 Calendar & Smart Prep
+DIO connects to your Google Calendar and doesn't just show you what's next — it thinks ahead. Flag a meeting as important and DIO will automatically schedule a prep nudge beforehand, so you're not walking in cold.
 
-# Working memory
-openclaw skills install agent-brain
+### ✅ Tasks & Todos
+Add tasks naturally in conversation ("remind me to buy groceries this evening") and DIO tracks them. Ask what's pending, mark things done, and DIO keeps the list clean without you needing to open another app.
+
+### 🔁 Intelligent Recurring Routines
+This is where DIO shines. Most reminder apps fire a notification and forget about it. DIO uses a **tiered recurrence engine** that adapts to your behavior:
+- Missed a task? DIO escalates intelligently based on context, not just time.
+- A schedule tweak isn't working? DIO monitors your next few completions and **automatically rolls back** changes that make things worse.
+- Check-ins happen at slightly randomized times so they feel natural, not robotic.
+
+### 📝 Journaling
+A simple, structured daily journal. Tell DIO what happened, what you're thinking about, or what went well. It stores entries cleanly and can surface patterns over time.
+
+### 🎯 Goals & Projects
+Track personal goals and active projects with structured updates. DIO keeps an eye on velocity and progress so you can see whether you're actually moving forward or just reorganizing your plans for the third time.
+
+### 📦 Inventory & Restocking
+Track household items with custom restock intervals. DIO knows when you're running low and nudges you before you run out — not after.
+
+### 💬 Pending Replies
+Tell DIO you need to reply to someone, and it'll keep track until you do. No more "I'll get back to them later" turning into "I forgot for two weeks."
+
+### 🍎 Diet & Nutrition
+Log meals in plain language ("I had two eggs and toast for breakfast") and DIO handles the rest using structured nutrition tracking.
+
+### 🧠 Memory That Matters
+DIO remembers the things you mention in passing — preferences, context about people in your life, recurring frustrations. It uses this to make interactions feel natural. When it nudges you about a workout, it might also note that you've been stressed about a project and suggest a lighter session.
+
+### 🔍 Weekly Pattern Mining
+Once a week, DIO analyzes your data — adherence rates, themes in your journal, project velocity — to surface insights and spot trends you might not notice yourself.
+
+### 🎲 Random Check-Ins
+DIO doesn't just wait for you to come to it. It proactively reaches out at random intervals to ask how you're doing, what you're working on, or if something slipped. A built-in sleep detection hook ensures it won't bother you at 3 AM.
+
+---
+
+## Talk to DIO
+
+DIO lives wherever you are:
+
+- **Telegram** — message your DIO bot on the go, just like texting a friend.
+- **Dashboard** — a sleek, dark-mode web dashboard that gives you an at-a-glance view of your day: schedule, medication adherence, active goals, pending replies, and recent insights. It auto-updates every 60 seconds with live data.
+
+---
+
+## How DIO Thinks
+
+DIO operates on a clear **autonomy tier** system:
+
+| Tier | What DIO Can Do | Example |
+|------|----------------|---------|
+| **Tier 1** | Act silently, tell you after | Log a meal you described, file an activity note |
+| **Tier 2** | Trial small changes, auto-rollback if they fail | Shift a reminder by 15 minutes, adjust a routine |
+| **Tier 3** | Always ask first, never act alone | Anything involving medications, sending messages on your behalf |
+
+This means DIO is helpful without being dangerous. It handles the boring stuff automatically, experiments carefully with routine tweaks, and always asks permission for anything high-stakes.
+
+---
+
+## Personality
+
+DIO is not your typical assistant. It has a personality — dry, direct, warm underneath the sarcasm, and mildly exasperated by your more predictable habits.
+
+> *"you've reorganized the plan three times. at some point we're going to have to do the thing the plan was supposedly for."*
+
+> *"technically, yes, you can do that. i strongly recommend experiencing the consequences of literally any other option."*
+
+It won't say "Amazing!" or "You've got this!" unless it's genuinely warranted. No therapy-speak, no corporate assistant voice, no fake enthusiasm. Just honest, competent support from something that actually remembers what you told it.
+
+---
+
+## Architecture
+
+DIO is built on top of [OpenClaw](https://openclaw.dev) and uses a modular skill-based architecture:
+
+- **Custom DIO tools** handle the high-value, specialized features: medications, recurrence engine, check-ins, journaling, goals, projects, inventory, and pending replies.
+- **Community OpenClaw skills** handle the standard stuff: Google Calendar/Gmail/Drive, todo lists, nutrition tracking, and working memory — so DIO doesn't reinvent the wheel.
+- **Supabase (PostgreSQL)** stores all structured data across 16 normalized tables.
+- **Vite + React dashboard** provides a visual overview, polling both the database and live OpenClaw skill outputs.
+
+---
+
+## Getting Started
+
+→ **[Installation & Setup Guide](INSTALLATION.md)**
+
+The full setup guide covers prerequisites, database configuration, Telegram integration, OpenClaw skill installation, and how to run the dashboard.
+
+---
+
+## Project Structure
+
 ```
-
-### Step 2.2: Secrets and Credentials Setup
-Ensure your OAuth credentials and API keys are available in the environment, as the new skills rely on them:
-
-```bash
-# For google-workspace (Calendar, Gmail, Drive)
-openclaw secret set GOOGLE_CLIENT_ID <your-client-id>
-openclaw secret set GOOGLE_CLIENT_SECRET <your-client-secret>
-openclaw secret set GOOGLE_REFRESH_TOKEN <your-refresh-token>
-
-# The google-workspace skill defaults to 'primary' calendar, but you can override:
-openclaw secret set GOOGLE_CALENDAR_ID primary
+DIO/
+├── workspace/          # Agent persona (SOUL.md), operational rules (AGENTS.md), and skills
+│   ├── SOUL.md         # DIO's personality and boundaries
+│   ├── AGENTS.md       # Operational rules and autonomy tiers
+│   └── skills/         # 10 custom skill definitions
+├── dio/                # Backend plugin (TypeScript)
+│   ├── src/tools/      # Custom tool implementations
+│   └── db/             # Database schema
+├── dashboard/          # Web dashboard (Vite + React)
+│   ├── src/            # Frontend source
+│   └── server.js       # Backend API server
+└── .env                # Environment variables (Supabase credentials)
 ```
 
 ---
 
-## 3. Manual Testing Guide
+## License
 
-Run through these test cases interacting directly with the DIO agent to ensure the skills integrate seamlessly with the custom DIO logic.
-
-### Test Area 1: Google Calendar & Prep Nudges
-1. **List Events:** Ask the agent, *"What's on my calendar for tomorrow?"*
-2. **Create Event:** Tell the agent, *"Schedule a 30-minute sync with Sarah tomorrow at 2 PM."*
-3. **Flag Important (Wiring Test):** Tell the agent, *"Flag the sync with Sarah as important."* (This triggers the custom DIO `recurrence-engine` to schedule a prep nudge).
-
-### Test Area 2: Todo Management
-1. **Add Task:** Tell the agent, *"Remind me to buy groceries this evening."*
-2. **List Tasks:** Ask, *"What are my pending tasks?"*
-3. **Complete Task:** Tell the agent, *"I bought the groceries."*
-
-### Test Area 3: Triage and Pending Replies
-1. **Activity Logging:** Tell the agent, *"I just read an interesting article about local-first software."* (Should route to `dio_activity_log`).
-2. **Pending Reply:** Tell the agent, *"Remind me to reply to Mom's email about the holidays."*
-3. **Resolve Reply:** Tell the agent, *"I finally emailed Mom back."*
-
-### Test Area 4: Diet and Nutrition Tracking
-1. **Log Meal:** Tell the agent, *"I had 2 scrambled eggs and a slice of sourdough toast for breakfast."*
-
-### Test Area 5: Working Memory (Agent Brain)
-1. **Store Fact:** Tell the agent, *"By the way, I prefer to be reminded only once for non-critical tasks."*
-2. **Retrieve Fact:** In a separate context or query, ask, *"How many times do I like to be reminded about things?"*
-
-### Test Area 6: Recurrence Engine (Background Job)
-1. **Check Due Tasks:** Manually trigger the cron job simulation or call `dio_recurrence_check` directly to ensure nudges trigger.
-
----
-
-## 4. Architecture Walkthrough
-
-### What Changed: Skill Reuse
-DIO originally had custom implementations for everything. We have removed custom redundant code in favor of OpenClaw community skills:
-- **Calendar & Message Triage** → replaced by `google-workspace` skill (covers Calendar, Gmail, and Drive).
-- **Todos** → replaced by `todo` skill.
-- **Nutrition** → replaced by `diet-tracker` skill.
-- **Memory Hooks** → replaced by `agent-brain` skill.
-
-### What Remains (Custom DIO Tools)
-These components remain highly customized for DIO's executive-function needs:
-- **Medication:** Highest-stakes, triple-guard autonomy lock is custom.
-- **Journal:** Simple structured write.
-- **Goals/Projects:** Personal schema, no generic equivalent.
-- **Inventory:** Custom restock intervals.
-- **Pending replies:** DIO-specific wiring into `recurring_tasks`.
-- **Recurrence engine:** Tiered auto-apply/rollback logic is the core novel design.
-- **Reasoning job:** Weekly pattern mining.
-- **Random Check-Ins:** Proactive, randomly-timed check-ins that query the user's state, powered by a jittered scheduling engine and a sleep detection hook.
-
-### Database
-DIO stores all structured domain state in **Supabase** (PostgreSQL). The schema is defined in [`dio/db/supabase_schema.sql`](dio/db/supabase_schema.sql) and includes 16 tables covering medications, goals, projects, inventory, journal, pending replies, activity logs, recurring tasks, confirmations, insights, settings, and check-ins.
-
-### Dashboard Wiring
-The project includes a Vite+React dashboard (`dashboard/`) wired to live data:
-1. **Backend API (`dashboard/server.js`)**: Connects to Supabase to serve medications, focus goals, and insights.
-2. **Live Integration**: The dashboard backend dynamically runs `openclaw call google-workspace:list_events` and `openclaw call todo:list_tasks` to fetch and render your real-time schedule directly into the UI.
-3. **Frontend (`dashboard/src/main.ts`)**: Auto-polls data every 60 seconds.
-
-## Running the Dashboard
-To start the dashboard locally:
-```bash
-cd dashboard
-npm run dev
-# In a separate terminal, start the backend API:
-node server.js
-```
+This project is a personal executive-function assistant. Use it, fork it, adapt it to your own needs.
