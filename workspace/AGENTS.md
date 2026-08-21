@@ -28,9 +28,9 @@ The following are provided by installed OpenClaw skills — use them directly, t
 | Intent | Installed Skill | Notes |
 |--------|----------------|-------|
 | Add a to-do / manage tasks | `todo` (openclaw/skills) | Supports priorities, due dates, tags, recurring tasks |
-| Check calendar / create events | `google-calendar` | Standalone skill, narrower OAuth scope |
+| Check calendar / create events | `google-workspace` | Covers Calendar, Gmail, and Drive |
 | Log a meal / track nutrition | `diet-tracker` | Includes macro/calorie calculation via web lookup |
-| Gmail ingestion / email triage | `google-workspace` or `gog` | CLI-based polling (not Pub/Sub push) |
+| Gmail ingestion / email triage | `google-workspace` | CLI-based polling (not Pub/Sub push) |
 | Working memory | `agent-brain` | Local-first, SQLite-backed, retrieve/extract loops |
 | Mindfulness tracking | Installed from ClawHub registry | |
 

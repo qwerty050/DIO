@@ -96,17 +96,14 @@ Install the local DIO skills and the external OpenClaw skills that replace the o
 # Local DIO skills (from the workspace)
 openclaw skills install ./workspace/skills
 
-# Google Calendar
-openclaw skills install https://clawhub.ai/adrianmiller99/skills/google-calendar
+# Google Workspace (Calendar, Gmail, Drive)
+openclaw skills install google-workspace
 
 # Todo management
 openclaw skills install todo
 
 # Diet and nutrition tracking
 openclaw skills install diet-tracker
-
-# Gmail ingestion / workspace integration
-openclaw skills install google-workspace
 
 # Working memory
 openclaw skills install agent-brain
@@ -116,12 +113,12 @@ openclaw skills install agent-brain
 Ensure your OAuth credentials and API keys are available in the environment, as the new skills rely on them:
 
 ```bash
-# For google-calendar and google-workspace
+# For google-workspace (Calendar, Gmail, Drive)
 openclaw secret set GOOGLE_CLIENT_ID <your-client-id>
 openclaw secret set GOOGLE_CLIENT_SECRET <your-client-secret>
 openclaw secret set GOOGLE_REFRESH_TOKEN <your-refresh-token>
 
-# The google-calendar skill defaults to 'primary' calendar, but you can override:
+# The google-workspace skill defaults to 'primary' calendar, but you can override:
 openclaw secret set GOOGLE_CALENDAR_ID primary
 ```
 
@@ -162,11 +159,10 @@ Run through these test cases interacting directly with the DIO agent to ensure t
 
 ### What Changed: Skill Reuse
 DIO originally had custom implementations for everything. We have removed custom redundant code in favor of OpenClaw community skills:
-- **Calendar** → replaced by `google-calendar` skill.
+- **Calendar & Message Triage** → replaced by `google-workspace` skill (covers Calendar, Gmail, and Drive).
 - **Todos** → replaced by `todo` skill.
 - **Nutrition** → replaced by `diet-tracker` skill.
 - **Memory Hooks** → replaced by `agent-brain` skill.
-- **Message Triage** → replaced by `google-workspace` + `pending-replies` rules.
 
 ### What Remains (Custom DIO Tools)
 These components remain highly customized for DIO's executive-function needs:
@@ -185,7 +181,7 @@ DIO stores all structured domain state in **Supabase** (PostgreSQL). The schema 
 ### Dashboard Wiring
 The project includes a Vite+React dashboard (`dashboard/`) wired to live data:
 1. **Backend API (`dashboard/server.js`)**: Connects to Supabase to serve medications, focus goals, and insights.
-2. **Live Integration**: The dashboard backend dynamically runs `openclaw call google-calendar:list_events` and `openclaw call todo:list_tasks` to fetch and render your real-time schedule directly into the UI.
+2. **Live Integration**: The dashboard backend dynamically runs `openclaw call google-workspace:list_events` and `openclaw call todo:list_tasks` to fetch and render your real-time schedule directly into the UI.
 3. **Frontend (`dashboard/src/main.ts`)**: Auto-polls data every 60 seconds.
 
 ## Running the Dashboard

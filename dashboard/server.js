@@ -191,7 +191,7 @@ app.get('/api/schedule', async (req, res) => {
 
   // 2. Fetch live Google Calendar events via OpenClaw
   try {
-    const { stdout } = await execAsync('openclaw call google-calendar:list_events --args "{}"');
+    const { stdout } = await execAsync('openclaw call google-workspace:list_events --args "{}"');
     const jsonMatch = stdout.match(/\[.*\]/s);
     if (jsonMatch) {
       const events = JSON.parse(jsonMatch[0]);

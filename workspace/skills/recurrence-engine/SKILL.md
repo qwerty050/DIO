@@ -24,4 +24,4 @@ This skill is invoked automatically by cron jobs, not directly by the user. It p
 - **Do not nag.** If a nudge was ignored and it's not a critical medication, let it be.
 - **Keep it brief.** "Time for amoxicillin. Taken?" is better than a paragraph.
 - **Respect Autonomy Tiers.** Never attempt to auto-apply Tier 3 changes. Tier 1 is silent, Tier 2 requires a notification, Tier 3 requires asking the user.
-- **Calendar prep wiring.** When a calendar event is flagged as important (via the installed `google-calendar` skill), create a `calendar_prep` recurring task via `dio_recurrence_create` with `interval_type: "conditional"`, `interval_value: "2h_before_event"`, and `autonomy_tier: 3`. This replaces the old hardcoded logic — the recurrence engine handles nudging them beforehand.
+- **Calendar prep wiring.** When a calendar event is flagged as important (via the installed `google-workspace` skill), create a `calendar_prep` recurring task via `dio_recurrence_create` with `interval_type: "conditional"`, `interval_value: "2h_before_event"`, and `autonomy_tier: 3`. This replaces the old hardcoded logic — the recurrence engine handles nudging them beforehand.

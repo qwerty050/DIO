@@ -158,7 +158,7 @@ CREATE INDEX IF NOT EXISTS idx_pending_replies_importance ON pending_replies(imp
 -- ============================================================
 
 -- ============================================================
--- CALENDAR EVENTS → Provided by installed skill: google-calendar
+-- CALENDAR EVENTS → Provided by installed skill: google-workspace
 -- ============================================================
 
 -- ============================================================

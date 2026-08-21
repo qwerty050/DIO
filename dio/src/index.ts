@@ -9,7 +9,7 @@
  * Judgment/classification logic lives in the SKILL.md files.
  *
  * NOTE: Calendar, Todos, Nutrition, and Working Memory are provided by
- * installed OpenClaw skills (google-calendar, todo, diet-tracker, agent-brain)
+ * installed OpenClaw skills (google-workspace, todo, diet-tracker, agent-brain)
  * and are NOT registered here.
  */
 
@@ -317,7 +317,7 @@ export default defineToolPlugin({
 
     // ====================================================================
     // TODOS → Provided by installed skill: todo (openclaw/skills)
-    // CALENDAR → Provided by installed skill: google-calendar
+    // CALENDAR → Provided by installed skill: google-workspace
     // ====================================================================
 
     // ====================================================================
