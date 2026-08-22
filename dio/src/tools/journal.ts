@@ -33,9 +33,10 @@ export async function listJournalEntries(params?: { days?: number }): Promise<Ar
 
   const { data, error } = await supabase
     .from("journal_entries")
-    .select("*")
+    .select("id, content, mood, logged_at")
     .gte("logged_at", since)
-    .order("logged_at", { ascending: false });
+    .order("logged_at", { ascending: false })
+    .limit(20);
 
   if (error) throw error;
   return data ?? [];

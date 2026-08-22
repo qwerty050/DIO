@@ -41,7 +41,7 @@ export async function listGoals(params?: {
   status?: string;
   include_archived?: boolean;
 }): Promise<Goal[]> {
-  let query = supabase.from("goals").select("*");
+  let query = supabase.from("goals").select("id, topic, category, status, notes");
 
   if (params?.category) {
     query = query.eq("category", params.category);
@@ -87,9 +87,4 @@ export async function updateGoal(params: {
 
   if (error) throw error;
   return { updated: (data?.length ?? 0) > 0 };
-}
-
-export async function archiveGoal(params: { id: number }): Promise<{ archived: boolean }> {
-  const result = await updateGoal({ id: params.id, status: "archived" });
-  return { archived: result.updated };
 }

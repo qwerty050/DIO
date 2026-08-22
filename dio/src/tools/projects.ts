@@ -43,7 +43,7 @@ export async function listProjects(params?: {
   status?: string;
   include_archived?: boolean;
 }): Promise<Project[]> {
-  let query = supabase.from("projects").select("*");
+  let query = supabase.from("projects").select("id, name, status, description");
 
   if (params?.status) {
     query = query.eq("status", params.status);
@@ -100,15 +100,4 @@ export async function getProjectUpdates(params: {
 
   if (error) throw error;
   return data as ProjectUpdate[];
-}
-
-export async function archiveProject(params: { id: number }): Promise<{ archived: boolean }> {
-  const { data, error } = await supabase
-    .from("projects")
-    .update({ status: "archived" })
-    .eq("id", params.id)
-    .select("id");
-
-  if (error) throw error;
-  return { archived: (data?.length ?? 0) > 0 };
 }

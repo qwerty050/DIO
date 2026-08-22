@@ -31,13 +31,6 @@ import * as checkin from "./tools/checkin.js";
 import * as wellness from "./tools/wellness.js";
 import * as journal from "./tools/journal.js";
 
-// ---------------------------------------------------------------------------
-// Helper: wrap async function as tool executor
-// ---------------------------------------------------------------------------
-
-function asyncExecutor<T>(fn: (params: any) => Promise<T>) {
-  return async (params: any) => fn(params);
-}
 
 // ---------------------------------------------------------------------------
 // Plugin definition
@@ -56,39 +49,39 @@ export default defineToolPlugin({
 
     t({
       name: "dio_med_add",
-      description: "Add a new medication with dose and schedule. Automatically creates a recurring reminder (always Tier 3 — cannot be lowered).",
+      description: "Add medication with dose and schedule. Creates Tier 3 recurring reminder.",
       parameters: Type.Object({
         name: Type.String({ description: "Medication name" }),
-        dose: Type.Optional(Type.String({ description: "Dose (e.g., '500mg')" })),
-        schedule_time: Type.String({ description: "Scheduled times as HH:MM, comma-separated (e.g., '08:00,20:00')" }),
+        dose: Type.Optional(Type.String({ description: "Dose, e.g. '500mg'" })),
+        schedule_time: Type.String({ description: "HH:MM times, comma-separated" }),
       }),
-      execute: asyncExecutor(medication.addMedication),
+      execute: medication.addMedication,
     }),
 
     t({
       name: "dio_med_list",
-      description: "List active medications and their schedules.",
+      description: "List medications and schedules.",
       parameters: Type.Object({
-        active_only: Type.Optional(Type.Boolean({ description: "If false, include inactive medications" })),
+        active_only: Type.Optional(Type.Boolean({ description: "False to include inactive" })),
       }),
-      execute: asyncExecutor(medication.listMedications),
+      execute: medication.listMedications,
     }),
 
     t({
       name: "dio_med_log",
-      description: "Log a medication event — taken, missed, or snoozed.",
+      description: "Log medication taken, missed, or snoozed.",
       parameters: Type.Object({
-        medication_id: Type.Number({ description: "ID of the medication" }),
+        medication_id: Type.Number({ description: "Medication ID" }),
         status: Type.Union([Type.Literal("taken"), Type.Literal("missed"), Type.Literal("snoozed")]),
-        scheduled_for: Type.String({ description: "When the dose was scheduled (ISO 8601)" }),
+        scheduled_for: Type.String({ description: "Scheduled time (ISO 8601)" }),
         taken_at: Type.Optional(Type.String({ description: "Actual time taken (ISO 8601)" })),
       }),
-      execute: asyncExecutor(medication.logMedication),
+      execute: medication.logMedication,
     }),
 
     t({
       name: "dio_med_update",
-      description: "Update medication details. Cannot lower autonomy tier — medication reminders are always Tier 3.",
+      description: "Update medication details. Cannot lower autonomy tier.",
       parameters: Type.Object({
         id: Type.Number({ description: "Medication ID" }),
         name: Type.Optional(Type.String()),
@@ -96,16 +89,16 @@ export default defineToolPlugin({
         schedule_time: Type.Optional(Type.String()),
         active: Type.Optional(Type.Boolean()),
       }),
-      execute: asyncExecutor(medication.updateMedication),
+      execute: medication.updateMedication,
     }),
 
     t({
       name: "dio_med_deactivate",
-      description: "Deactivate a medication (soft delete). Also deactivates linked reminders.",
+      description: "Deactivate a medication and linked reminders.",
       parameters: Type.Object({
         id: Type.Number({ description: "Medication ID" }),
       }),
-      execute: asyncExecutor(medication.deactivateMedication),
+      execute: medication.deactivateMedication,
     }),
 
     t({
@@ -113,26 +106,24 @@ export default defineToolPlugin({
       description: "Get medication adherence history.",
       parameters: Type.Object({
         medication_id: Type.Optional(Type.Number()),
-        days: Type.Optional(Type.Number({ description: "Number of days to look back (default 7)" })),
+        days: Type.Optional(Type.Number({ description: "Lookback days (default 7)" })),
       }),
-      execute: asyncExecutor(medication.getMedHistory),
+      execute: medication.getMedHistory,
     }),
 
     // ====================================================================
     // WELLNESS (Workout, Sleep)
-    // Nutrition → installed skill: diet-tracker
-    // Mindfulness → installed skill: habit-flow-skill (or similar)
     // ====================================================================
 
     t({
       name: "dio_workout_log",
       description: "Log a workout.",
       parameters: Type.Object({
-        type: Type.Optional(Type.String({ description: "e.g., 'running', 'yoga'" })),
+        type: Type.Optional(Type.String({ description: "e.g. 'running', 'yoga'" })),
         duration_min: Type.Optional(Type.Number()),
         notes: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(wellness.logWorkout),
+      execute: wellness.logWorkout,
     }),
 
     t({
@@ -141,7 +132,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         days: Type.Optional(Type.Number()),
       }),
-      execute: asyncExecutor(wellness.getWorkoutHistory),
+      execute: wellness.getWorkoutHistory,
     }),
 
     t({
@@ -152,7 +143,7 @@ export default defineToolPlugin({
         wake_time: Type.Optional(Type.String()),
         quality: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(wellness.logSleep),
+      execute: wellness.logSleep,
     }),
 
     t({
@@ -161,7 +152,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         days: Type.Optional(Type.Number()),
       }),
-      execute: asyncExecutor(wellness.getSleepHistory),
+      execute: wellness.getSleepHistory,
     }),
 
     // ====================================================================
@@ -170,14 +161,14 @@ export default defineToolPlugin({
 
     t({
       name: "dio_journal_write",
-      description: "Write a new journal entry.",
+      description: "Write a journal entry.",
       parameters: Type.Object({
         content: Type.String(),
         prompt: Type.Optional(Type.String()),
         mood: Type.Optional(Type.String()),
         photo_ref: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(journal.writeJournal),
+      execute: journal.writeJournal,
     }),
 
     t({
@@ -186,7 +177,7 @@ export default defineToolPlugin({
       parameters: Type.Object({
         days: Type.Optional(Type.Number()),
       }),
-      execute: asyncExecutor(journal.listJournalEntries),
+      execute: journal.listJournalEntries,
     }),
 
     // ====================================================================
@@ -195,36 +186,36 @@ export default defineToolPlugin({
 
     t({
       name: "dio_goal_add",
-      description: "Add a learning goal (e.g., DSA topic, language skill).",
+      description: "Add a learning goal.",
       parameters: Type.Object({
-        topic: Type.String({ description: "The goal/topic name" }),
-        category: Type.Optional(Type.String({ description: "Category (e.g., 'DSA', 'system-design')" })),
+        topic: Type.String({ description: "Goal/topic name" }),
+        category: Type.Optional(Type.String({ description: "e.g. 'DSA', 'system-design'" })),
         notes: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(goals.addGoal),
+      execute: goals.addGoal,
     }),
 
     t({
       name: "dio_goal_list",
-      description: "List learning goals, optionally filtered by category or status.",
+      description: "List goals by category or status.",
       parameters: Type.Object({
         category: Type.Optional(Type.String()),
         status: Type.Optional(Type.String()),
         include_archived: Type.Optional(Type.Boolean()),
       }),
-      execute: asyncExecutor(goals.listGoals),
+      execute: goals.listGoals,
     }),
 
     t({
       name: "dio_goal_update",
-      description: "Update a goal's status or notes. Valid statuses: not_started, in_progress, strong, done, archived.",
+      description: "Update goal status/notes. Statuses: not_started, in_progress, strong, done, archived.",
       parameters: Type.Object({
         id: Type.Number({ description: "Goal ID" }),
         status: Type.Optional(Type.String()),
         notes: Type.Optional(Type.String()),
         topic: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(goals.updateGoal),
+      execute: goals.updateGoal,
     }),
 
     // ====================================================================
@@ -233,33 +224,33 @@ export default defineToolPlugin({
 
     t({
       name: "dio_project_add",
-      description: "Create a new project.",
+      description: "Create a project.",
       parameters: Type.Object({
         name: Type.String({ description: "Project name" }),
         description: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(projects.addProject),
+      execute: projects.addProject,
     }),
 
     t({
       name: "dio_project_list",
-      description: "List projects, optionally filtered by status.",
+      description: "List projects by status.",
       parameters: Type.Object({
         status: Type.Optional(Type.String()),
         include_archived: Type.Optional(Type.Boolean()),
       }),
-      execute: asyncExecutor(projects.listProjects),
+      execute: projects.listProjects,
     }),
 
     t({
       name: "dio_project_update",
-      description: "Log an update to a project and optionally change its status.",
+      description: "Log a project update and optionally change status.",
       parameters: Type.Object({
         id: Type.Number({ description: "Project ID" }),
-        note: Type.String({ description: "What happened / progress note" }),
-        status: Type.Optional(Type.String({ description: "New status: planned, in_progress, blocked, done, archived" })),
+        note: Type.String({ description: "Progress note" }),
+        status: Type.Optional(Type.String({ description: "planned, in_progress, blocked, done, archived" })),
       }),
-      execute: asyncExecutor(projects.updateProject),
+      execute: projects.updateProject,
     }),
 
     t({
@@ -269,7 +260,7 @@ export default defineToolPlugin({
         project_id: Type.Number(),
         limit: Type.Optional(Type.Number()),
       }),
-      execute: asyncExecutor(projects.getProjectUpdates),
+      execute: projects.getProjectUpdates,
     }),
 
     // ====================================================================
@@ -278,31 +269,31 @@ export default defineToolPlugin({
 
     t({
       name: "dio_inventory_add",
-      description: "Add an inventory item. Optionally set a restock interval for recurring reminders.",
+      description: "Add inventory item with optional restock interval.",
       parameters: Type.Object({
         name: Type.String({ description: "Item name" }),
-        category: Type.Optional(Type.String({ description: "Category (e.g., 'kitchen', 'bathroom')" })),
+        category: Type.Optional(Type.String({ description: "e.g. 'kitchen', 'bathroom'" })),
         quantity: Type.Optional(Type.Number()),
-        interval_days: Type.Optional(Type.Number({ description: "Days between restocks/replacements" })),
+        interval_days: Type.Optional(Type.Number({ description: "Days between restocks" })),
         notes: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(inventory.addInventoryItem),
+      execute: inventory.addInventoryItem,
     }),
 
     t({
       name: "dio_inventory_list",
-      description: "List inventory items, optionally filtered by category or overdue status.",
+      description: "List inventory items, filter by category or overdue.",
       parameters: Type.Object({
         category: Type.Optional(Type.String()),
         active_only: Type.Optional(Type.Boolean()),
         overdue_only: Type.Optional(Type.Boolean()),
       }),
-      execute: asyncExecutor(inventory.listInventoryItems),
+      execute: inventory.listInventoryItems,
     }),
 
     t({
       name: "dio_inventory_update",
-      description: "Update an inventory item's details. Set record_action=true to mark a restock/action.",
+      description: "Update inventory item. Set record_action=true to mark restock.",
       parameters: Type.Object({
         id: Type.Number(),
         name: Type.Optional(Type.String()),
@@ -310,15 +301,10 @@ export default defineToolPlugin({
         quantity: Type.Optional(Type.Number()),
         interval_days: Type.Optional(Type.Number()),
         notes: Type.Optional(Type.String()),
-        record_action: Type.Optional(Type.Boolean({ description: "Set true to update last_action_at to now" })),
+        record_action: Type.Optional(Type.Boolean({ description: "True to update last_action_at" })),
       }),
-      execute: asyncExecutor(inventory.updateInventoryItem),
+      execute: inventory.updateInventoryItem,
     }),
-
-    // ====================================================================
-    // TODOS → Provided by installed skill: todo (openclaw/skills)
-    // CALENDAR → Provided by installed skill: google-workspace
-    // ====================================================================
 
     // ====================================================================
     // TRIAGE & PENDING REPLIES
@@ -326,14 +312,14 @@ export default defineToolPlugin({
 
     t({
       name: "dio_pending_reply_add",
-      description: "Track a message that needs a reply. Important replies automatically get nudge reminders.",
+      description: "Track a message needing reply. Important ones get nudge reminders.",
       parameters: Type.Object({
-        contact_name: Type.String({ description: "Who sent the message" }),
-        channel: Type.Optional(Type.String({ description: "Where it came from (e.g., 'email', 'whatsapp')" })),
-        message_summary: Type.Optional(Type.String({ description: "Brief summary of the message" })),
+        contact_name: Type.String({ description: "Who sent it" }),
+        channel: Type.Optional(Type.String({ description: "e.g. 'email', 'whatsapp'" })),
+        message_summary: Type.Optional(Type.String({ description: "Brief summary" })),
         importance: Type.Optional(Type.Union([Type.Literal("normal"), Type.Literal("important")])),
       }),
-      execute: asyncExecutor(triage.addPendingReply),
+      execute: triage.addPendingReply,
     }),
 
     t({
@@ -343,27 +329,27 @@ export default defineToolPlugin({
         importance: Type.Optional(Type.String()),
         include_resolved: Type.Optional(Type.Boolean()),
       }),
-      execute: asyncExecutor(triage.listPendingReplies),
+      execute: triage.listPendingReplies,
     }),
 
     t({
       name: "dio_pending_reply_resolve",
-      description: "Mark a pending reply as resolved. Also deactivates linked reminder.",
+      description: "Mark pending reply resolved. Deactivates linked reminder.",
       parameters: Type.Object({
         id: Type.Number({ description: "Pending reply ID" }),
       }),
-      execute: asyncExecutor(triage.resolvePendingReply),
+      execute: triage.resolvePendingReply,
     }),
 
     t({
       name: "dio_activity_log",
-      description: "Log unstructured activity that doesn't fit a specific tracker. Feeds the weekly reasoning job.",
+      description: "Log unstructured activity for the reasoning job.",
       parameters: Type.Object({
-        content: Type.String({ description: "What happened / what the user said" }),
+        content: Type.String({ description: "What happened" }),
         modality: Type.Optional(Type.Union([Type.Literal("text"), Type.Literal("voice"), Type.Literal("photo")])),
-        inferred_domain: Type.Optional(Type.String({ description: "Best-guess domain category" })),
+        inferred_domain: Type.Optional(Type.String({ description: "Best-guess category" })),
       }),
-      execute: asyncExecutor(triage.logActivity),
+      execute: triage.logActivity,
     }),
 
     // ====================================================================
@@ -372,110 +358,85 @@ export default defineToolPlugin({
 
     t({
       name: "dio_recurrence_check",
-      description: "Check for recurring tasks that are currently due. Called by cron job every 15 minutes.",
+      description: "Check for recurring tasks currently due. Called by cron every 15min.",
       parameters: Type.Object({}),
-      execute: asyncExecutor(recurrence.checkDueTasks),
-    }),
-
-    t({
-      name: "dio_checkin_due_check",
-      description: "Check if the random check-in task is due. Called by cron job every 5 minutes.",
-      parameters: Type.Object({}),
-      execute: asyncExecutor(checkin.checkinCronCheck),
-    }),
-
-    t({
-      name: "dio_checkin_record_sent",
-      description: "Record that a random check-in was sent to the user.",
-      parameters: Type.Object({
-        taskId: Type.Number(),
-        message: Type.String(),
-        contextSnapshot: Type.String()
-      }),
-      execute: asyncExecutor(checkin.recordCheckinSentTool),
-    }),
-
-    t({
-      name: "dio_checkin_record_reply",
-      description: "Record a reply to a random check-in.",
-      parameters: Type.Object({
-        checkinId: Type.Number(),
-        content: Type.String()
-      }),
-      execute: asyncExecutor(checkin.recordCheckinReplyTool),
-    }),
-
-    t({
-      name: "dio_checkin_reschedule",
-      description: "Compute the next due time for a random check-in and update the task.",
-      parameters: Type.Object({
-        taskId: Type.Number(),
-        baseMinutes: Type.Number(),
-        jitterMinutes: Type.Number()
-      }),
-      execute: asyncExecutor(checkin.rescheduleCheckinTool),
+      execute: recurrence.checkDueTasks,
     }),
 
     t({
       name: "dio_recurrence_confirm",
-      description: "Record a confirmation response for a recurring task (confirmed, declined, or ignored).",
+      description: "Record confirmation for a recurring task (confirmed/declined/ignored).",
       parameters: Type.Object({
         recurring_task_id: Type.Number(),
-        scheduled_for: Type.String({ description: "When the task was scheduled (ISO 8601)" }),
+        scheduled_for: Type.String({ description: "Scheduled time (ISO 8601)" }),
         status: Type.Union([Type.Literal("confirmed"), Type.Literal("declined"), Type.Literal("ignored")]),
         notes: Type.Optional(Type.String()),
       }),
-      execute: asyncExecutor(recurrence.recordConfirmation),
+      execute: recurrence.recordConfirmation,
     }),
 
     t({
       name: "dio_recurrence_create",
-      description: "Create a new recurring task. Medication domain tasks are always forced to Tier 3.",
+      description: "Create recurring task. Medication domain forced to Tier 3.",
       parameters: Type.Object({
-        domain: Type.String({ description: "Domain: medication, inventory, habit, relationship, calendar_prep, misc" }),
-        ref_id: Type.Optional(Type.Number({ description: "Optional reference ID into the domain table" })),
+        domain: Type.String({ description: "medication, inventory, habit, relationship, calendar_prep, misc" }),
+        ref_id: Type.Optional(Type.Number({ description: "Reference ID into domain table" })),
         description: Type.String(),
         interval_type: Type.Union([Type.Literal("fixed_time"), Type.Literal("every_n_days"), Type.Literal("conditional")]),
-        interval_value: Type.String({ description: "Time(s) for fixed_time, days for every_n_days, or condition description" }),
-        autonomy_tier: Type.Optional(Type.Number({ description: "1=silent, 2=notify, 3=ask first (default 2)" })),
+        interval_value: Type.String({ description: "Time(s), days, or condition" }),
+        autonomy_tier: Type.Optional(Type.Number({ description: "1=silent, 2=notify, 3=ask (default 2)" })),
       }),
-      execute: asyncExecutor(recurrence.createRecurringTask),
+      execute: recurrence.createRecurringTask,
     }),
 
     // ====================================================================
-    // REASONING JOB
+    // CHECK-IN (consolidated)
+    // ====================================================================
+
+    t({
+      name: "dio_checkin",
+      description: "Manage random check-ins. Actions: due_check (cron), record_sent, record_reply, reschedule.",
+      parameters: Type.Object({
+        action: Type.Union([
+          Type.Literal("due_check"),
+          Type.Literal("record_sent"),
+          Type.Literal("record_reply"),
+          Type.Literal("reschedule"),
+        ]),
+        taskId: Type.Optional(Type.Number({ description: "Recurring task ID (record_sent, reschedule)" })),
+        checkinId: Type.Optional(Type.Number({ description: "Check-in ID (record_reply)" })),
+        message: Type.Optional(Type.String({ description: "Message sent (record_sent)" })),
+        contextSnapshot: Type.Optional(Type.String({ description: "Context snapshot (record_sent)" })),
+        content: Type.Optional(Type.String({ description: "Reply content (record_reply)" })),
+        baseMinutes: Type.Optional(Type.Number({ description: "Base interval (reschedule)" })),
+        jitterMinutes: Type.Optional(Type.Number({ description: "Jitter range (reschedule)" })),
+      }),
+      execute: checkin.checkinDispatch,
+    }),
+
+    // ====================================================================
+    // REASONING (consolidated)
     // ====================================================================
 
     t({
       name: "dio_reasoning_input",
-      description: "Build the aggregated input data for the weekly reasoning job. Returns summarized numbers/themes, not raw data.",
+      description: "Build aggregated data for the weekly reasoning job.",
       parameters: Type.Object({}),
-      execute: asyncExecutor(reasoning.buildReasoningInput),
+      execute: reasoning.buildReasoningInput,
     }),
 
     t({
-      name: "dio_reasoning_review",
-      description: "List pending proposed insights from the reasoning job for user review.",
-      parameters: Type.Object({}),
-      execute: asyncExecutor(recurrence.listPendingInsights),
-    }),
-
-    t({
-      name: "dio_reasoning_approve",
-      description: "Approve a pending reasoning job proposal.",
+      name: "dio_reasoning_manage",
+      description: "Review, approve, or reject reasoning job proposals.",
       parameters: Type.Object({
-        id: Type.Number({ description: "Insight ID" }),
+        action: Type.Union([
+          Type.Literal("review"),
+          Type.Literal("approve"),
+          Type.Literal("reject"),
+        ]),
+        id: Type.Optional(Type.Number({ description: "Insight ID (approve/reject)" })),
       }),
-      execute: asyncExecutor(recurrence.approveInsight),
-    }),
-
-    t({
-      name: "dio_reasoning_reject",
-      description: "Reject a pending reasoning job proposal.",
-      parameters: Type.Object({
-        id: Type.Number({ description: "Insight ID" }),
-      }),
-      execute: asyncExecutor(recurrence.rejectInsight),
+      execute: recurrence.reasoningManageDispatch,
     }),
   ],
 });

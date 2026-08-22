@@ -82,7 +82,7 @@ export async function listPendingReplies(params?: {
   importance?: string;
   include_resolved?: boolean;
 }): Promise<PendingReply[]> {
-  let query = supabase.from("pending_replies").select("*");
+  let query = supabase.from("pending_replies").select("id, contact_name, channel, importance, received_at");
 
   if (!params?.include_resolved) {
     query = query.eq("resolved", false);

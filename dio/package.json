@@ -1,6 +1,6 @@
 {
   "name": "dio-tools",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "DIO (Ducks In Order) — executive-function assistant tool plugin for OpenClaw",
   "type": "module",
   "configSchema": {},

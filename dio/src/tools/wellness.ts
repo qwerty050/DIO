@@ -35,9 +35,10 @@ export async function getWorkoutHistory(params?: { days?: number }): Promise<Arr
 
   const { data, error } = await supabase
     .from("workout_logs")
-    .select("*")
+    .select("id, type, duration_min, notes, logged_at")
     .gte("logged_at", since)
-    .order("logged_at", { ascending: false });
+    .order("logged_at", { ascending: false })
+    .limit(30);
 
   if (error) throw error;
   return data ?? [];
@@ -72,9 +73,10 @@ export async function getSleepHistory(params?: { days?: number }): Promise<Array
 
   const { data, error } = await supabase
     .from("sleep_logs")
-    .select("*")
+    .select("id, sleep_time, wake_time, quality, logged_at")
     .gte("logged_at", since)
-    .order("logged_at", { ascending: false });
+    .order("logged_at", { ascending: false })
+    .limit(30);
 
   if (error) throw error;
   return data ?? [];

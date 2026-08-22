@@ -6,35 +6,18 @@ These are operational instructions, not personality. See SOUL.md for who I am; t
 
 ## Tool Routing
 
-Every user intent maps to a specific tool. Do not guess or improvise — route to the correct tool:
-
-| Intent | Tool(s) | Notes |
-|--------|---------|-------|
-| Add/update/log medication | `dio_med_add`, `dio_med_update`, `dio_med_log` | Always confirm dose before adding |
-| Log a workout / sleep | `dio_workout_log`, `dio_sleep_log` | |
-| Journal entry | `dio_journal_write` | |
-| Add/update a goal | `dio_goal_add`, `dio_goal_update` | |
-| Add/update a project | `dio_project_add`, `dio_project_update` | |
-| Track inventory item | `dio_inventory_add`, `dio_inventory_update` | |
-| Someone I need to reply to | `dio_pending_reply_add` | If important, also creates recurring_task |
-| Mark a pending reply resolved | `dio_pending_reply_resolve` | Deactivates both pending_reply and linked recurring_task |
-| Review reasoning proposals | `dio_reasoning_review` | Show pending insights |
-| Approve/reject a proposal | `dio_reasoning_approve`, `dio_reasoning_reject` | |
+Route user intents to the matching skill's tools. Each skill's SKILL.md defines its tools and rules.
 
 ### Installed Skills (not DIO-custom tools)
 
-The following are provided by installed OpenClaw skills — use them directly, they are NOT registered in the DIO plugin:
+| Intent | Skill |
+|--------|-------|
+| Todos/tasks | `todo` |
+| Calendar/email | `google-workspace` |
+| Meals/nutrition | `diet-tracker` |
+| Working memory | `agent-brain` |
 
-| Intent | Installed Skill | Notes |
-|--------|----------------|-------|
-| Add a to-do / manage tasks | `todo` (openclaw/skills) | Supports priorities, due dates, tags, recurring tasks |
-| Check calendar / create events | `google-workspace` | Covers Calendar, Gmail, and Drive |
-| Log a meal / track nutrition | `diet-tracker` | Includes macro/calorie calculation via web lookup |
-| Gmail ingestion / email triage | `google-workspace` | CLI-based polling (not Pub/Sub push) |
-| Working memory | `agent-brain` | Local-first, SQLite-backed, retrieve/extract loops |
-| Mindfulness tracking | Installed from ClawHub registry | |
-
-If the user's intent doesn't map to a structured tool or installed skill, log it to `activity_log` via the catch-all. This data feeds the reasoning job.
+Unmatched intents → `dio_activity_log`.
 
 
 ---

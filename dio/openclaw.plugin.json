@@ -1,7 +1,7 @@
 {
   "id": "dio-tools",
   "name": "DIO Tools",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Executive-function assistant tools — medication, nutrition, goals, projects, calendar, todos, recurrence engine, and reasoning job.",
   "type": "tool",
   "entry": "dist/index.js",

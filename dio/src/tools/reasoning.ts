@@ -10,7 +10,6 @@
  */
 
 import { supabase, now } from "../db/client.js";
-import { applyProposedChange, type RecurringTask } from "./recurrence.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -62,14 +61,6 @@ export interface ReasoningInput {
   }>;
 }
 
-export interface ReasoningOutput {
-  kind: "observation" | "task_adjustment" | "new_task";
-  target_task_id?: number;
-  summary: string;
-  evidence: string;
-  confidence: number;
-  proposed_change?: string;
-}
 
 // ---------------------------------------------------------------------------
 // Data aggregation
@@ -176,7 +167,7 @@ export async function aggregateActivityThemes(): Promise<ActivityTheme[]> {
     .sort((a, b) => b[1].length - a[1].length)
     .map(([domain, entries]) => {
       const keywords: Record<string, number> = {};
-      const recentEntries = entries.slice(0, 20).map((e) => e.content);
+      const recentEntries = entries.slice(0, 5).map((e) => e.content);
 
       for (const entry of recentEntries) {
         const words = entry.toLowerCase().split(/\W+/);
@@ -299,57 +290,4 @@ export async function buildReasoningInput(): Promise<ReasoningInput> {
     goal_velocity: await aggregateGoalVelocity(),
     project_velocity: await aggregateProjectVelocity(),
   };
-}
-
-// ---------------------------------------------------------------------------
-// Process reasoning output — route through tier system
-// ---------------------------------------------------------------------------
-
-/**
- * Process the model's reasoning output, routing each insight
- * through the autonomy tier system.
- */
-export async function processReasoningOutput(
-  insights: ReasoningOutput[]
-): Promise<
-  Array<{
-    insight: ReasoningOutput;
-    action: string;
-    reason: string;
-  }>
-> {
-  const results: Array<{
-    insight: ReasoningOutput;
-    action: string;
-    reason: string;
-  }> = [];
-
-  for (const insight of insights) {
-    if (insight.kind === "task_adjustment" && insight.target_task_id) {
-      const result = await applyProposedChange({
-        task_id: insight.target_task_id,
-        proposed_change: insight.proposed_change ?? "{}",
-        confidence: insight.confidence,
-        summary: insight.summary,
-        evidence: insight.evidence,
-      });
-      results.push({ insight, ...result });
-    } else if (insight.kind === "new_task") {
-      // New tasks are always Tier 3 — propose and wait
-      results.push({
-        insight,
-        action: "proposed",
-        reason: "New task creation requires explicit approval (Tier 3)",
-      });
-    } else {
-      // Observations — just log them
-      results.push({
-        insight,
-        action: "logged",
-        reason: "Observation recorded",
-      });
-    }
-  }
-
-  return results;
 }

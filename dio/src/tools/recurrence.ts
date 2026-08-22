@@ -53,11 +53,6 @@ export interface Confirmation {
   created_at: string;
 }
 
-export interface DueItem {
-  task: RecurringTask;
-  pending_confirmation: Confirmation | null;
-}
-
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -77,13 +72,17 @@ const PROTECTED_DOMAINS = new Set(["medication"]);
 /**
  * Query all active recurring tasks that are due for a nudge.
  * Called by the cron job every 15 minutes.
+ * Fetches full rows internally (isDue needs them), but returns only the
+ * columns the LLM needs for nudge composition.
  */
-export async function checkDueTasks(): Promise<DueItem[]> {
+export async function checkDueTasks(): Promise<Array<{
+  task: { id: number; domain: string; ref_id: number | null; description: string; interval_type: string; interval_value: string; autonomy_tier: number };
+  pending_confirmation: Confirmation | null;
+}>> {
   await clearStaleSleepFlag();
   const currentTime = now();
-  const dueTasks: DueItem[] = [];
 
-  // Get all active tasks
+  // Fetch full rows — isDue() needs all fields for scheduling logic
   const { data: tasks, error } = await supabase
     .from("recurring_tasks")
     .select("*")
@@ -92,6 +91,11 @@ export async function checkDueTasks(): Promise<DueItem[]> {
     .order("id");
 
   if (error) throw error;
+
+  const dueTasks: Array<{
+    task: { id: number; domain: string; ref_id: number | null; description: string; interval_type: string; interval_value: string; autonomy_tier: number };
+    pending_confirmation: Confirmation | null;
+  }> = [];
 
   for (const task of tasks ?? []) {
     if (await isDue(task, currentTime)) {
@@ -105,8 +109,17 @@ export async function checkDueTasks(): Promise<DueItem[]> {
         .limit(1)
         .maybeSingle();
 
+      // Project only the fields the LLM needs for nudge composition
       dueTasks.push({
-        task,
+        task: {
+          id: task.id,
+          domain: task.domain,
+          ref_id: task.ref_id,
+          description: task.description,
+          interval_type: task.interval_type,
+          interval_value: task.interval_value,
+          autonomy_tier: task.autonomy_tier,
+        },
         pending_confirmation: pendingConfirmation ?? null,
       });
     }
@@ -246,36 +259,8 @@ export async function recordConfirmation(params: {
   return { confirmation_id: data.id };
 }
 
-/**
- * Create a pending confirmation for a due task (called before sending the nudge).
- */
-export async function createPendingConfirmation(params: {
-  recurring_task_id: number;
-  scheduled_for: string;
-}): Promise<{ confirmation_id: number }> {
-  const { data, error } = await supabase
-    .from("confirmations")
-    .insert({
-      recurring_task_id: params.recurring_task_id,
-      scheduled_for: params.scheduled_for,
-      status: "pending",
-    })
-    .select("id")
-    .single();
-
-  if (error) throw error;
-
-  // Update last_triggered_at
-  await supabase
-    .from("recurring_tasks")
-    .update({ last_triggered_at: now(), updated_at: now() })
-    .eq("id", params.recurring_task_id);
-
-  return { confirmation_id: data.id };
-}
-
 // ---------------------------------------------------------------------------
-// Create / update recurring tasks
+// Create recurring tasks
 // ---------------------------------------------------------------------------
 
 /**
@@ -316,67 +301,6 @@ export async function createRecurringTask(params: {
   return { task_id: data.id };
 }
 
-/**
- * Update a recurring task's interval or settings.
- * Enforces autonomy tier constraints.
- */
-export async function updateRecurringTask(params: {
-  id: number;
-  interval_value?: string;
-  autonomy_tier?: number;
-  active?: boolean;
-  description?: string;
-}): Promise<{ updated: boolean; error?: string }> {
-  const { data: existing, error: fetchError } = await supabase
-    .from("recurring_tasks")
-    .select("*")
-    .eq("id", params.id)
-    .maybeSingle();
-
-  if (fetchError) throw fetchError;
-
-  if (!existing) {
-    return { updated: false, error: `Task ${params.id} not found` };
-  }
-
-  // GUARD: Never allow lowering tier for protected domains
-  if (
-    params.autonomy_tier !== undefined &&
-    PROTECTED_DOMAINS.has(existing.domain) &&
-    params.autonomy_tier < 3
-  ) {
-    return {
-      updated: false,
-      error: `Cannot lower autonomy tier for ${existing.domain} domain tasks. Tier 3 is mandatory.`,
-    };
-  }
-
-  // GUARD: If task has been reverted twice, force Tier 3
-  if (
-    params.autonomy_tier !== undefined &&
-    existing.revert_count >= MAX_REVERTS_BEFORE_TIER3 &&
-    params.autonomy_tier < 3
-  ) {
-    return {
-      updated: false,
-      error: `Task has been reverted ${existing.revert_count} times. Tier 3 is now required.`,
-    };
-  }
-
-  const updates: Record<string, unknown> = { updated_at: now() };
-
-  if (params.interval_value !== undefined) updates.interval_value = params.interval_value;
-  if (params.autonomy_tier !== undefined) updates.autonomy_tier = params.autonomy_tier;
-  if (params.active !== undefined) updates.active = params.active;
-  if (params.description !== undefined) updates.description = params.description;
-
-  await supabase
-    .from("recurring_tasks")
-    .update(updates)
-    .eq("id", params.id);
-
-  return { updated: true };
-}
 
 // ---------------------------------------------------------------------------
 // Autonomy tier enforcement — auto-apply with trial tracking
@@ -790,3 +714,22 @@ export async function rejectInsight(params: { id: number }): Promise<{ rejected:
   if (error) throw error;
   return { rejected: (data?.length ?? 0) > 0 };
 }
+
+// ---------------------------------------------------------------------------
+// Consolidated Tool — single entry point for reasoning review operations
+// ---------------------------------------------------------------------------
+
+export async function reasoningManageDispatch(params: {
+  action: "review" | "approve" | "reject";
+  id?: number;
+}): Promise<any> {
+  switch (params.action) {
+    case "review":
+      return listPendingInsights();
+    case "approve":
+      return approveInsight({ id: params.id! });
+    case "reject":
+      return rejectInsight({ id: params.id! });
+  }
+}
+

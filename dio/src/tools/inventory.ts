@@ -65,7 +65,7 @@ export async function listInventoryItems(params?: {
   active_only?: boolean;
   overdue_only?: boolean;
 }): Promise<InventoryItem[]> {
-  let query = supabase.from("inventory_items").select("*");
+  let query = supabase.from("inventory_items").select("id, name, category, quantity, interval_days, last_action_at, active");
 
   if (params?.active_only !== false) {
     query = query.eq("active", true);
@@ -120,23 +120,4 @@ export async function updateInventoryItem(params: {
 
   if (error) throw error;
   return { updated: (data?.length ?? 0) > 0 };
-}
-
-export async function deactivateInventoryItem(params: { id: number }): Promise<{ deactivated: boolean }> {
-  const { data, error } = await supabase
-    .from("inventory_items")
-    .update({ active: false })
-    .eq("id", params.id)
-    .select("id");
-
-  if (error) throw error;
-
-  // Also deactivate linked recurring tasks
-  await supabase
-    .from("recurring_tasks")
-    .update({ active: false, updated_at: now() })
-    .eq("domain", "inventory")
-    .eq("ref_id", params.id);
-
-  return { deactivated: (data?.length ?? 0) > 0 };
 }

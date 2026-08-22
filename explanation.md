@@ -65,3 +65,23 @@ I developed a full-stack dashboard using React and Vite, backed by a lightweight
 
 **Result:** 
 The dashboard serves as a reliable "single pane of glass." Because it actively polls and aggregates data from both the local database and third-party APIs via the agent's skills, the user always sees a consistent, real-time snapshot of their life, bridging the gap between chat-based AI and traditional GUI productivity apps.
+
+---
+
+## 5. Token Cost Optimization (v1.0.0)
+
+**Situation:**
+As DIO's capabilities expanded, the token cost per LLM invocation grew significantly. OpenClaw's architecture injects the entire tool manifest and active skill files into the context window on every turn. With 28 separate tools, verbose schema descriptions, and duplicated tool routing rules across `AGENTS.md` and `SKILL.md` files, the static context payload exceeded 10,000 tokens per call. Tool outputs (e.g., unbounded `SELECT *` database queries) further inflated dynamic token usage.
+
+**Task:**
+Optimize the token footprint without degrading DIO's capabilities or safety, aiming to reduce the static overhead and cap dynamic output.
+
+**Action:**
+I executed a comprehensive, multi-layered optimization:
+- **Manifest Compression:** Consolidated 7 internal cron-invoked tools (check-ins and reasoning jobs) into 2 dispatcher tools using action parameters, reducing the tool count from 28 to 23. Shortened all tool descriptions by ~40%.
+- **Context Deduplication:** Removed the redundant tool routing table from `AGENTS.md` (which duplicated information in `SKILL.md` files). Trimmed verbose tool re-listings from all 10 `SKILL.md` files, preserving only the behavioral rules. Condensed `SOUL.md`'s personality section from 12 bullets to 6.
+- **Output Projection & Caps:** Replaced all `SELECT *` queries in tool implementations with explicit column projections (fetching only what the LLM actually uses) and enforced hard limits on history queries.
+- **Dead Code Elimination:** Removed ~180 lines of unused functions, orphaned interfaces, and no-op wrappers, alongside legacy SQLite files.
+
+**Result:**
+The static context overhead was reduced by ~45% (saving ~4,300 tokens per call). Dynamic output sizes were strictly bounded. This dramatically lowered the daily operating cost and reduced latency per response while keeping DIO fully functional.

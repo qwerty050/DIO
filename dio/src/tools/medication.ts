@@ -86,7 +86,7 @@ export async function addMedication(params: {
 export async function listMedications(params?: {
   active_only?: boolean;
 }): Promise<Medication[]> {
-  let query = supabase.from("medications").select("*");
+  let query = supabase.from("medications").select("id, name, dose, schedule_time, active");
 
   if (params?.active_only !== false) {
     query = query.eq("active", true);
@@ -205,9 +205,10 @@ export async function getMedHistory(params: {
 
   let query = supabase
     .from("med_logs")
-    .select("*")
+    .select("id, medication_id, status, scheduled_for")
     .gte("scheduled_for", since)
-    .order("scheduled_for", { ascending: false });
+    .order("scheduled_for", { ascending: false })
+    .limit(50);
 
   if (params.medication_id) {
     query = query.eq("medication_id", params.medication_id);

@@ -207,7 +207,7 @@ export async function checkinCronCheck(): Promise<any> {
 
   const { data: dueCheckins } = await supabase
     .from("recurring_tasks")
-    .select("*")
+    .select("id, domain, description, interval_value, autonomy_tier")
     .eq("domain", "checkin")
     .eq("active", true)
     .or(`next_due_at.is.null,next_due_at.lte.${now()}`);
@@ -220,24 +220,36 @@ export async function checkinCronCheck(): Promise<any> {
   };
 }
 
-/**
- * Tool wrappers for the LLM
- */
-export async function recordCheckinSentTool(params: { taskId: number; message: string; contextSnapshot: string }): Promise<{ status: string }> {
-  await recordCheckinSent(params.taskId, params.message, params.contextSnapshot);
-  return { status: "recorded" };
-}
+// ---------------------------------------------------------------------------
+// Consolidated Tool — single entry point for all check-in operations
+// ---------------------------------------------------------------------------
 
-export async function recordCheckinReplyTool(params: { checkinId: number; content: string }): Promise<{ status: string }> {
-  await recordCheckinReply(params.checkinId, params.content);
-  return { status: "recorded" };
-}
-
-export async function rescheduleCheckinTool(params: { taskId: number; baseMinutes: number; jitterMinutes: number }): Promise<{ next_due_at: string }> {
-  const nextTime = computeNextDueAt(params.baseMinutes, params.jitterMinutes);
-  await supabase
-    .from("recurring_tasks")
-    .update({ next_due_at: nextTime })
-    .eq("id", params.taskId);
-  return { next_due_at: nextTime };
+export async function checkinDispatch(params: {
+  action: "due_check" | "record_sent" | "record_reply" | "reschedule";
+  taskId?: number;
+  checkinId?: number;
+  message?: string;
+  contextSnapshot?: string;
+  content?: string;
+  baseMinutes?: number;
+  jitterMinutes?: number;
+}): Promise<any> {
+  switch (params.action) {
+    case "due_check":
+      return checkinCronCheck();
+    case "record_sent":
+      await recordCheckinSent(params.taskId!, params.message!, params.contextSnapshot!);
+      return { status: "recorded" };
+    case "record_reply":
+      await recordCheckinReply(params.checkinId!, params.content!);
+      return { status: "recorded" };
+    case "reschedule": {
+      const nextTime = computeNextDueAt(params.baseMinutes!, params.jitterMinutes!);
+      await supabase
+        .from("recurring_tasks")
+        .update({ next_due_at: nextTime })
+        .eq("id", params.taskId!);
+      return { next_due_at: nextTime };
+    }
+  }
 }
