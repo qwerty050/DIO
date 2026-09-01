@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🦆 DIO — Ducks In Order
+# DIO — Ducks In Order
 
 **An AI-powered executive-function partner that helps you keep your life together.**
 
@@ -26,43 +26,43 @@ It knows your habits, remembers what you told it last week, and will call you ou
 
 ## What Can DIO Do?
 
-### 💊 Medication Management
+### Medication Management
 Your medication schedule is sacred. DIO tracks doses, sends reminders, and logs adherence — but will **never** silently change a dose, schedule, or reminder. Every medication change requires your explicit approval, no exceptions. This is the highest-safety feature in the system, with a triple-guard lock to prevent accidental modifications.
 
-### 📅 Calendar & Smart Prep
+### Calendar & Smart Prep
 DIO connects to your Google Calendar and doesn't just show you what's next — it thinks ahead. Flag a meeting as important and DIO will automatically schedule a prep nudge beforehand, so you're not walking in cold.
 
-### ✅ Tasks & Todos
+### Tasks & Todos
 Add tasks naturally in conversation ("remind me to buy groceries this evening") and DIO tracks them. Ask what's pending, mark things done, and DIO keeps the list clean without you needing to open another app.
 
-### 🔁 Intelligent Recurring Routines
+### Intelligent Recurring Routines
 This is where DIO shines. Most reminder apps fire a notification and forget about it. DIO uses a **tiered recurrence engine** that adapts to your behavior:
 - Missed a task? DIO escalates intelligently based on context, not just time.
 - A schedule tweak isn't working? DIO monitors your next few completions and **automatically rolls back** changes that make things worse.
 - Check-ins happen at slightly randomized times so they feel natural, not robotic.
 
-### 📝 Journaling
+### Journaling
 A simple, structured daily journal. Tell DIO what happened, what you're thinking about, or what went well. It stores entries cleanly and can surface patterns over time.
 
-### 🎯 Goals & Projects
+### Goals & Projects
 Track personal goals and active projects with structured updates. DIO keeps an eye on velocity and progress so you can see whether you're actually moving forward or just reorganizing your plans for the third time.
 
-### 📦 Inventory & Restocking
+### Inventory & Restocking
 Track household items with custom restock intervals. DIO knows when you're running low and nudges you before you run out — not after.
 
-### 💬 Pending Replies
+### Pending Replies
 Tell DIO you need to reply to someone, and it'll keep track until you do. No more "I'll get back to them later" turning into "I forgot for two weeks."
 
-### 🍎 Diet & Nutrition
+### Diet & Nutrition
 Log meals in plain language ("I had two eggs and toast for breakfast") and DIO handles the rest using structured nutrition tracking.
 
-### 🧠 Memory That Matters
+### Memory That Matters
 DIO remembers the things you mention in passing — preferences, context about people in your life, recurring frustrations. It uses this to make interactions feel natural. When it nudges you about a workout, it might also note that you've been stressed about a project and suggest a lighter session.
 
-### 🔍 Weekly Pattern Mining
+### Weekly Pattern Mining
 Once a week, DIO analyzes your data — adherence rates, themes in your journal, project velocity — to surface insights and spot trends you might not notice yourself.
 
-### 🎲 Random Check-Ins
+### Random Check-Ins
 DIO doesn't just wait for you to come to it. It proactively reaches out at random intervals to ask how you're doing, what you're working on, or if something slipped. A built-in sleep detection hook ensures it won't bother you at 3 AM.
 
 ---
