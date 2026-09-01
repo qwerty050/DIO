@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DIO — Ducks In Order</title>
+    <meta name="description" content="DIO is an AI-powered executive-function partner designed to help you track tasks, medications, and routines.">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <div class="container text-center">
+            <h1>DIO: Ducks In Order</h1>
+            <p class="subtitle">An AI-powered executive-function partner for personal life management.</p>
+            <div class="header-actions">
+                <a href="https://github.com/qwerty050/DIO" class="github-button" target="_blank" rel="noopener noreferrer">
+                    <svg height="20" width="20" viewBox="0 0 16 16" version="1.1" fill="currentColor">
+                        <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
+                    </svg>
+                    View on GitHub
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="abstract highlight-section">
+            <h2>Abstract</h2>
+            <p>
+                DIO is not a generic conversational agent. It is a persistent, opinionated AI companion designed specifically for individuals who face challenges with executive function—managing routines, medications, tasks, and follow-throughs. By utilizing a tiered autonomy engine, DIO learns from habits, maintains context over time, and intelligently escalates reminders to <mark class="highlight-yellow">keep you aligned with your goals.</mark>
+            </p>
+        </section>
+
+        <section class="features">
+            <h2>Core Capabilities</h2>
+            
+            <div class="features-grid">
+                <article class="feature-card">
+                    <h3>Medication Management</h3>
+                    <p>Maintains strict tracking of doses. Employs a high-safety protocol requiring explicit approval for schedule changes.</p>
+                </article>
+
+                <article class="feature-card">
+                    <h3>Intelligent Routines</h3>
+                    <p>Replaces static reminders with a tiered recurrence engine that evaluates schedule efficacy and auto-reverts unhelpful tweaks.</p>
+                </article>
+
+                <article class="feature-card">
+                    <h3>Contextual Memory</h3>
+                    <p>Interfaces with Google Calendar to anticipate events. Maintains deep context regarding past interactions to formulate natural interventions.</p>
+                </article>
+
+                <article class="feature-card">
+                    <h3>Structured Tracking</h3>
+                    <p>Supports holistic life management, including goal velocity, diet logging, daily journaling, and household inventory.</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="methodology">
+            <h2>Autonomy Framework</h2>
+            <p>
+                DIO operates through a structured decision-making protocol to balance utility with safety. The flowchart below illustrates the tiered logic applied to interventions:
+            </p>
+            
+            <div class="flowchart">
+                <div class="chart-node node-tier-1">
+                    <div class="node-title">Tier 1: Inform</div>
+                    <div class="node-desc">Executes low-risk operations silently, providing retrospective logs (e.g., logging a described meal).</div>
+                </div>
+                <div class="chart-arrow">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
+                </div>
+                <div class="chart-node node-tier-2">
+                    <div class="node-title">Tier 2: Experiment</div>
+                    <div class="node-desc">Trials minor routine adjustments (e.g., shifting a reminder). Monitors completion rates and auto-reverts upon failure.</div>
+                </div>
+                <div class="chart-arrow">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
+                </div>
+                <div class="chart-node node-tier-3">
+                    <div class="node-title">Tier 3: Request</div>
+                    <div class="node-desc">Enforces strict user authorization for high-stakes actions, such as medication changes or outbound messaging.</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="installation">
+            <h2>Installation & Usage</h2>
+            <p>To integrate DIO into your local environment, clone the repository and run the setup scripts:</p>
+            
+            <div class="terminal-window">
+                <div class="terminal-header">
+                    <span class="dot red"></span>
+                    <span class="dot yellow"></span>
+                    <span class="dot green"></span>
+                    <span class="terminal-title">bash — ~</span>
+                </div>
+                <div class="terminal-body">
+<pre><code><span class="prompt">$</span> git clone https://github.com/qwerty050/DIO.git
+<span class="prompt">$</span> cd DIO
+
+<span class="comment"># Install dependencies</span>
+<span class="prompt">$</span> npm install
+<span class="prompt">$</span> cp .env.example .env
+
+<span class="comment"># Initialize backend and dashboard</span>
+<span class="prompt">$</span> npm run dev</code></pre>
+                </div>
+            </div>
+            <p class="post-install-note">
+                Once initialized, the dashboard will be available at <mark class="highlight-blue">http://localhost:3000</mark> and the agent will be active via your configured Telegram bot.
+            </p>
+        </section>
+
+        <section class="architecture">
+            <h2>Technical Architecture</h2>
+            <p>
+                DIO is constructed upon the OpenClaw framework. It utilizes customized tools for specific workflows, PostgreSQL (Supabase) for structured data normalization across specialized schemas, and interfaces through Telegram for ubiquitous access, alongside a React-based web dashboard.
+            </p>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container text-center">
+            <div class="footer-github">
+                <a href="https://github.com/qwerty050/DIO" class="github-button-outline" target="_blank" rel="noopener noreferrer">
+                    <svg height="16" width="16" viewBox="0 0 16 16" version="1.1" fill="currentColor">
+                        <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
+                    </svg>
+                    qwerty050/DIO
+                </a>
+            </div>
+            <p class="copyright">&copy; 2026 DIO Project. Ducks reliably ordered.</p>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
